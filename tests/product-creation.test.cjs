@@ -92,6 +92,38 @@ test('product creation saves the catalog, branch stock and Kardex atomically', {
       return result;
     };
     let created;
+    await t.test('concurrent name-only drafts share a category and remain pending without inventing prices or stock', async () => {
+      const drafts = await Promise.all(['Pendiente nuevo A', 'Pendiente nuevo B'].map(name => request('POST', '/products', { name, branchId: id(8002), saveAsPending: true })));
+      assert.equal(drafts[0].categoryId, drafts[1].categoryId);
+      const category = await db.collection('categories').findOne({ _id: new mongoose.Types.ObjectId(drafts[0].categoryId) }); assert.equal(category.name, 'Por clasificar');
+      assert.equal(await db.collection('categories').countDocuments({ name: 'Por clasificar', parentId: null, isActive: true }), 1);
+      for (const product of drafts) {
+        assert.equal(product.catalogStatus, 'PENDING_REVIEW'); assert.equal(product.taxType, 'PENDIENTE'); assert.equal(product.unit, 'PENDIENTE'); assert.deepEqual(product.prices, []);
+        assert.equal(await db.collection('stocks').countDocuments({ product: new mongoose.Types.ObjectId(product.id) }), 0);
+        assert.equal(await db.collection('stock_movements').countDocuments({ product: new mongoose.Types.ObjectId(product.id) }), 0);
+      }
+    });
+    await t.test('the quick form validates branch context, draft flags and lot balances before creating a product', async () => {
+      const before = await snapshot(); const command = { ...payload, name: 'Alta rápida inválida', branchId: id(8002) };
+      for (const patch of [{ branchId: id(8100) }, { tracksLot: true }, { name: '  ' }, { categoryId: undefined }, ...[null, 1, 'true', 'false'].map(saveAsPending => ({ saveAsPending })), { prices: [{ priceTierId: id(8005), branchId: id(8100), price: 20 }] }, { prices: [{ priceTierId: id(8005), companyId: id(8202), price: 20 }] }]) await request('POST', '/products', { ...command, ...patch }, 400);
+      assert.deepEqual(await snapshot(), before);
+    });
+    await t.test('optional agricultural details persist and a complete product can intentionally be saved for review', async () => {
+      const product = await request('POST', '/products', { ...payload, name: '  Ficha pendiente completa  ', initialStocks: undefined, saveAsPending: true, control: 'Fungicida', cultivo: 'Arroz', dosis: '2 L/ha' });
+      assert.equal(product.name, 'Ficha pendiente completa'); assert.equal(product.catalogStatus, 'PENDING_REVIEW'); assert.equal(product.control, 'Fungicida'); assert.equal(product.cultivo, 'Arroz'); assert.equal(product.dosis, '2 L/ha');
+      const stored = await db.collection('products').findOne({ _id: new mongoose.Types.ObjectId(product.id) }); assert.equal(stored.control, 'Fungicida'); assert.equal(stored.cultivo, 'Arroz');
+    });
+    await t.test('presentations persist in creation, reads and edits without changing historical products', async () => {
+      const before = await db.collection('products').findOne({ _id: oid(8010) });
+      const product = await request('POST', '/products', { ...payload, name: 'Presentación nueva — 500 ml', presentation: '  500 ml  ', initialStocks: undefined });
+      assert.equal(product.presentation, '500 ml');
+      assert.equal((await request('GET', '/products?search=Presentaci%C3%B3n%20nueva')).data.find(item => item.id === product.id).presentation, '500 ml');
+      const stored = await db.collection('products').findOne({ _id: new mongoose.Types.ObjectId(product.id) });
+      assert.equal(stored.presentation, '500 ml');
+      await request('POST', '/products', { ...payload, name: 'Tamaño inválido', presentation: 'x'.repeat(101), initialStocks: undefined }, 400);
+      assert.equal((await request('PUT', '/products/' + product.id, { presentation: 'Medio litro' }, 200)).presentation, 'Medio litro');
+      assert.deepEqual(await db.collection('products').findOne({ _id: oid(8010) }), before);
+    });
     await t.test('the reported payload returns 201 and records 10 units only in the selected branch', async () => {
       created = await request('POST', '/products', payload);
       assert.equal(created.name, payload.name);

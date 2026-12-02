@@ -1,9 +1,10 @@
-import { IsString, IsOptional, IsArray, ValidateNested, IsBoolean, IsIn, ValidateIf } from 'class-validator';
+import { IsString, IsOptional, MaxLength, IsArray, ValidateNested, IsBoolean, IsIn, ValidateIf } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 import { ProductPriceDto, ActiveIngredientItemDto } from './create-product.dto';
 import { IgvTaxType } from '../../../domain/enums';
 
 export class UpdateProductDto {
+  @IsOptional() @IsString() @MaxLength(100) presentation?: string;
   @Transform(({ obj, key }) => obj[key])
   @ValidateIf((_, value) => value !== undefined) @IsBoolean() billingEnabled?: boolean;
   @IsOptional() @IsString() name?: string;

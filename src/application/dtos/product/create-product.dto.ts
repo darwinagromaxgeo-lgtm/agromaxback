@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsArray, ValidateNested, IsNumber, Min, IsIn, IsBoolean, ValidateIf, IsMongoId } from 'class-validator';
+import { IsString, IsOptional, IsArray, ValidateNested, IsNumber, Min, IsIn, IsBoolean, ValidateIf, IsMongoId, IsNotEmpty, MaxLength } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 import { IgvTaxType } from '../../../domain/enums';
 
@@ -33,21 +33,33 @@ export class InitialStockDto {
 }
 
 export class CreateProductDto {
+  @IsOptional() @IsString() @MaxLength(100)
+  presentation?: string;
+  @Transform(({ obj, key }) => obj[key])
+  @ValidateIf((_, value) => value !== undefined) @IsBoolean()
+  saveAsPending?: boolean;
+
+  @ValidateIf((_, value) => value !== undefined) @IsMongoId()
+  branchId?: string;
+
   @Transform(({ obj, key }) => obj[key])
   @ValidateIf((_, value) => value !== undefined) @IsBoolean()
   billingEnabled?: boolean;
-  @IsString()
+  @Transform(({ value }) => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value)
+  @IsString() @IsNotEmpty() @MaxLength(200)
   name: string;
 
   @IsOptional()
   @IsString()
   description?: string;
 
-  @IsString()
-  categoryId: string;
+  @ValidateIf((dto, value) => dto.saveAsPending !== true || value !== undefined)
+  @IsMongoId()
+  categoryId?: string;
 
-  @IsString()
-  unit: string;
+  @ValidateIf((dto, value) => dto.saveAsPending !== true || value !== undefined)
+  @IsString() @IsNotEmpty()
+  unit?: string;
 
   @IsOptional()
   @IsString()

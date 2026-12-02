@@ -31,6 +31,7 @@ export const ProductPriceSubdocSchema = SchemaFactory.createForClass(ProductPric
 
 @Schema({ timestamps: true, collection: 'products' })
 export class ProductDocument {
+  @Prop() presentation?: string;
   @Prop({ index: true, sparse: true })
   externalId?: string;
 

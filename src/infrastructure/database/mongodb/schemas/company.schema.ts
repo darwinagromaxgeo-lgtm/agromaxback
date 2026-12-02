@@ -3,6 +3,7 @@ import { Document } from 'mongoose';
 
 @Schema({ _id: false })
 export class CompanyBankAccountSubdoc {
+  @Prop({ type: String, enum: ['BANK', 'YAPE', 'PLIN'] }) type?: 'BANK' | 'YAPE' | 'PLIN';
   @Prop({ required: true }) bank: string;
   @Prop({ required: true, enum: ['PEN', 'USD'] }) currency: string;
   @Prop({ required: true }) accountNumber: string;

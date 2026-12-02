@@ -54,7 +54,7 @@ export class MongoCompanyRepository implements ICompanyRepository {
     return {
       id: doc._id.toString(), name: doc.name, ruc: doc.ruc,
       address: doc.address, phone: doc.phone, isActive: doc.isActive,
-      bankAccounts: (doc.bankAccounts || []).map((account: CompanyBankAccount) => ({ bank: account.bank, currency: account.currency, accountNumber: account.accountNumber, cci: account.cci, holder: account.holder, isActive: account.isActive })),
+      bankAccounts: (doc.bankAccounts || []).map((account: CompanyBankAccount) => ({ ...(account.type && { type: account.type }), bank: account.bank, currency: account.currency, accountNumber: account.accountNumber, cci: account.cci, holder: account.holder, isActive: account.isActive })),
       bankAccountsRevision: doc.bankAccountsRevision ?? 0,
       createdAt: doc.createdAt, updatedAt: doc.updatedAt,
     };

@@ -1,6 +1,6 @@
 import { Injectable, ConflictException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { IProductRepository } from '../../../../domain/repositories/product.repository';
 import { ProductEntity } from '../../../../domain/entities/product.entity';
 import { ProductDocument, ProductDoc } from '../schemas/product.schema';
@@ -11,6 +11,25 @@ export class MongoProductRepository implements IProductRepository {
     @InjectModel(ProductDocument.name)
     private readonly productModel: Model<ProductDoc>,
   ) {}
+
+  async completeCatalog(id: string, data: Partial<ProductEntity>, expectedUpdatedAt: Date | null, context: { branchId: string; companyId: string; priceTierId: string; userId: string }): Promise<ProductEntity | null> {
+    this.productModel.db.base.set('transactionAsyncLocalStorage', true);
+    return this.productModel.db.transaction(async session => {
+      const before = await this.productModel.findById(id).lean().exec();
+      if (!before || !before.isActive || this.toEntity(before).catalogImport?.deduplication?.inventoryConsolidated) return null;
+      const patch: any = { ...data };
+      if (data.categoryId !== undefined) { patch.category = data.categoryId; delete patch.categoryId; }
+      if (data.prices) patch.prices = data.prices.map(price => ({ priceTier: price.priceTierId, ...(price.companyId && { company: price.companyId }), ...(price.branchId && { branch: price.branchId }), price: price.price }));
+      const updated = await this.productModel.findOneAndUpdate({ _id: id, updatedAt: expectedUpdatedAt }, { $set: patch }, { new: true, runValidators: true }).lean().exec();
+      if (!updated) return null;
+      const fields = (value: any) => ({ category: value.category, unit: value.unit, taxType: value.taxType, prices: value.prices, catalogStatus: value.catalogStatus });
+      await this.productModel.db.collection('product_catalog_changes').insertOne({
+        product: new Types.ObjectId(id), branch: new Types.ObjectId(context.branchId), company: new Types.ObjectId(context.companyId),
+        priceTier: new Types.ObjectId(context.priceTierId), user: new Types.ObjectId(context.userId), date: new Date(), before: fields(before), after: fields(updated),
+      }, { session });
+      return this.toEntity(updated);
+    });
+  }
 
   async createWithEffects(product: ProductEntity, effects: (created: ProductEntity) => Promise<void>): Promise<ProductEntity> {
     // All Mongoose writes inside effects must share this transaction, including
@@ -26,6 +45,7 @@ export class MongoProductRepository implements IProductRepository {
   async create(product: ProductEntity): Promise<ProductEntity> {
     const created = await this.productModel.create({
       name: product.name,
+      presentation: product.presentation,
       description: product.description,
       category: product.categoryId,
       unit: product.unit,
@@ -39,6 +59,10 @@ export class MongoProductRepository implements IProductRepository {
       tracksLot: product.tracksLot ?? false,
       isActive: product.isActive,
       location: product.location,
+      supplier: product.supplier,
+      control: product.control,
+      cultivo: product.cultivo,
+      dosis: product.dosis,
       locations: product.locations ?? [],
     });
     return this.toEntity(created);
@@ -129,6 +153,7 @@ export class MongoProductRepository implements IProductRepository {
     return {
       id: doc._id.toString(),
       name: doc.name,
+      presentation: doc.presentation,
       description: doc.description,
       categoryId: doc.category?.toString() || doc.category,
       unit: doc.unit,

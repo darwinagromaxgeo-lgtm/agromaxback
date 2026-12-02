@@ -1,4 +1,5 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { ConflictException, Injectable, OnModuleInit } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { ICategoryRepository } from '../../../../domain/repositories/category.repository';
@@ -23,6 +24,22 @@ export class MongoCategoryRepository implements ICategoryRepository, OnModuleIni
       parentId: category.parentId ? new Types.ObjectId(category.parentId) : null,
     });
     return this.toEntity(created.toObject());
+  }
+
+  async ensureUnclassified(): Promise<CategoryEntity> {
+    const existing = await this.categoryModel.findOne({ name: /^Por clasificar$/i, parentId: null, isActive: true }).lean().exec();
+    if (existing) return this.toEntity(existing);
+    // A stable identifier keeps concurrent draft creations on one placeholder.
+    const id = new Types.ObjectId(createHash('sha256').update('agromax:pending-category:v1').digest('hex').slice(0, 24));
+    let doc;
+    try {
+      doc = await this.categoryModel.findOneAndUpdate({ _id: id }, { $setOnInsert: { name: 'Por clasificar', description: 'Productos pendientes de completar', isActive: true, parentId: null } }, { upsert: true, new: true }).lean().exec();
+    } catch (error: any) {
+      if (error.code !== 11000) throw error;
+      doc = await this.categoryModel.findById(id).lean().exec();
+    }
+    if (!doc?.isActive || doc.name !== 'Por clasificar') throw new ConflictException('La categoría para productos pendientes no está disponible');
+    return this.toEntity(doc);
   }
 
   async findAll(): Promise<CategoryEntity[]> {

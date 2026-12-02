@@ -44,6 +44,7 @@ export interface ProductCatalogImport {
 export interface ProductEntity {
   id?: string;
   name: string;
+  presentation?: string;
   description?: string;
   categoryId: string;
   unit: string;

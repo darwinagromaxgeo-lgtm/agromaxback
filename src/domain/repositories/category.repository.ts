@@ -2,6 +2,7 @@ import { CategoryEntity } from '../entities/category.entity';
 
 export interface ICategoryRepository {
   create(category: CategoryEntity): Promise<CategoryEntity>;
+  ensureUnclassified(): Promise<CategoryEntity>;
   findAll(): Promise<CategoryEntity[]>;
   findById(id: string): Promise<CategoryEntity | null>;
   findByName(name: string): Promise<CategoryEntity | null>;

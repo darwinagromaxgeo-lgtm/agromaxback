@@ -19,6 +19,8 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { BranchScoped } from '../../common/decorators/branch-scoped.decorator';
 import { CurrentBranch } from '../../common/decorators/current-branch.decorator';
 import { BranchEntity } from '../../domain/entities/branch.entity';
+import { ReviewProductCatalogUseCase } from '../../application/use-cases/product/review-product-catalog.use-case';
+import { CatalogProductParams, CompleteProductCatalogDto, ReviewProductCatalogDto } from '../../application/dtos/product/review-product-catalog.dto';
 
 @ApiTags('Products')
 @ApiBearerAuth('JWT')
@@ -33,6 +35,7 @@ export class ProductController {
     private readonly getPriceFloorAlerts: GetPriceFloorAlertsUseCase,
     private readonly cloudinary: CloudinaryService,
     private readonly importProducts: ImportProductsUseCase,
+    private readonly reviewCatalog: ReviewProductCatalogUseCase,
   ) {}
 
   @Post()
@@ -44,6 +47,16 @@ export class ProductController {
   @Get('price-floor-alerts')
   @ApiOperation({ summary: 'Productos en precio mínimo', description: 'Productos cuyo precio de venta alcanzó el límite inferior (C. Adquisición + 5%)' })
   async priceFloorAlerts() { return this.getPriceFloorAlerts.execute(); }
+
+  @Get('catalog-review')
+  @BranchScoped()
+  @SellerAccess()
+  async catalogReview(@Query() query: ReviewProductCatalogDto, @CurrentBranch() branch: BranchEntity) { return this.reviewCatalog.list(query, branch); }
+
+  @Put(':id/catalog-completion')
+  @BranchScoped()
+  @Roles('ADMIN')
+  async completeCatalog(@Param() params: CatalogProductParams, @Body() dto: CompleteProductCatalogDto, @CurrentBranch() branch: BranchEntity, @CurrentUser('id') userId: string) { return this.reviewCatalog.complete(params.id, dto, branch, userId); }
 
   @Get()
   @ApiOperation({ summary: 'Listar productos', description: 'Obtiene lista paginada de productos con filtros opcionales' })

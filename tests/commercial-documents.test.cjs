@@ -107,6 +107,21 @@ test('bank settings are admin-only and internal note numbers are persistent, con
     authorization='Bearer '+jwt.sign({sub:seller.id,username:seller.username,role:'VENDEDOR'});
     await request('GET','/sales/'+id(9102),undefined,404);await request('POST','/sales/'+id(9102)+'/note-number',{},404);await request('GET','/sales/'+id(9102),undefined,403,id(8003));
     authorization='Bearer '+jwt.sign({sub:accountant.id,username:accountant.username,role:'CONTABILIDAD'});await request('GET','/sales/'+id(9100));await request('POST','/sales/'+id(9100)+'/note-number',{},403);
+    authorization=adminAuthorization;
+    const wallet={type:'YAPE',bank:'Nombre que será normalizado',currency:'PEN',accountNumber:'900 000-001',holder:' Titular de prueba ',isActive:true};
+    const plin={...wallet,type:'PLIN',accountNumber:'900000002',isActive:false};
+    const saved=await request('PUT',bankRoute,{accounts:[account,wallet,plin],expectedRevision:1});
+    const expectedAccounts=[account,{...wallet,bank:'Yape',accountNumber:'900000001',holder:'Titular de prueba'},{...plin,bank:'Plin',holder:'Titular de prueba'}];
+    assert.deepEqual(saved.bankAccounts,expectedAccounts);assert.equal(saved.bankAccountsRevision,2);
+    assert.deepEqual((await request('GET','/companies')).find(c=>c.id===id(8001)).bankAccounts,expectedAccounts,'Wallet types and bank accounts survive a full reload');
+    for(const patch of [{type:'OTHER'},{type:null},{accountNumber:'90000000'},{accountNumber:'800000001'},{accountNumber:'9000000001'},{currency:'USD'},{cci:'00123456789012345678'}]){
+      await request('PUT',bankRoute,{accounts:[account,{...wallet,...patch}],expectedRevision:2},400);
+    }
+    await request('PUT',bankRoute,{accounts:[],expectedRevision:1},409);
+    assert.deepEqual((await request('GET','/companies')).find(c=>c.id===id(8001)).bankAccounts,expectedAccounts,'Invalid wallet settings and stale updates never replace saved accounts');
+    authorization='Bearer '+jwt.sign({sub:seller.id,username:seller.username,role:'VENDEDOR'});
+    await request('PUT',bankRoute,{accounts:[wallet],expectedRevision:2},403);
+    assert.deepEqual((await request('GET','/companies')).find(c=>c.id===id(8001)).bankAccounts,expectedAccounts);
   } finally {
     for (const child of processes.reverse()) {
       if (child.exitCode !== null) continue;

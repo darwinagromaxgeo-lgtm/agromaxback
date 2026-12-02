@@ -16,11 +16,14 @@ import { CloudinaryModule } from '../infrastructure/cloudinary/cloudinary.module
 import { CategoryModule } from './category.module';
 import { UnitModule } from './unit.module';
 import { CompanyModule } from './company.module';
+import { PriceTierModule } from './price-tier.module';
+import { ProductLotModule } from './product-lot.module';
+import { ReviewProductCatalogUseCase } from '../application/use-cases/product/review-product-catalog.use-case';
 
 @Module({
-  imports: [MongooseModule.forFeature([{ name: ProductDocument.name, schema: ProductSchema }]), StockModule, StockMovementModule, CloudinaryModule, CategoryModule, UnitModule, CompanyModule],
+  imports: [MongooseModule.forFeature([{ name: ProductDocument.name, schema: ProductSchema }]), StockModule, StockMovementModule, CloudinaryModule, CategoryModule, UnitModule, CompanyModule, PriceTierModule, ProductLotModule],
   controllers: [ProductController],
-  providers: [{ provide: PRODUCT_REPOSITORY, useClass: MongoProductRepository }, CreateProductUseCase, GetProductsUseCase, UpdateProductUseCase, DeleteProductUseCase, GetPriceFloorAlertsUseCase, ImportProductsUseCase],
+  providers: [{ provide: PRODUCT_REPOSITORY, useClass: MongoProductRepository }, CreateProductUseCase, GetProductsUseCase, UpdateProductUseCase, DeleteProductUseCase, GetPriceFloorAlertsUseCase, ImportProductsUseCase, ReviewProductCatalogUseCase],
   exports: [PRODUCT_REPOSITORY],
 })
 export class ProductModule {}

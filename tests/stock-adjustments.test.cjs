@@ -65,7 +65,8 @@ test('stock adjustments use final quantities and atomic, branch-scoped, retry-sa
     const immutable = async () => Promise.all(['sales', 'purchases', 'cash_registers'].map(collection => db.collection(collection).find({}).toArray()));
     const before = await immutable();
     const backend = path.resolve(__dirname, '..');
-    const app = launch('backend', process.execPath, ['dist/main.js'], { cwd: backend, env: { ...process.env, AGROMAX_ENV_FILE: path.join(temporary, 'absent.env'), AGROMAX_SKIP_BOOTSTRAP: 'true', MONGODB_URI: uri, PORT: String(appPort), JWT_SECRET: randomBytes(32).toString('hex'), GREENTER_ENABLED: 'false', GREENTER_SIMULATION_ENABLED: 'false', GREENTER_ALLOW_PRODUCTION: 'false', DECOLECTA_API_KEY: '' } });
+    const jwtSecret = randomBytes(32).toString('hex');
+    const app = launch('backend', process.execPath, ['dist/main.js'], { cwd: backend, env: { ...process.env, AGROMAX_ENV_FILE: path.join(temporary, 'absent.env'), AGROMAX_SKIP_BOOTSTRAP: 'true', MONGODB_URI: uri, PORT: String(appPort), JWT_SECRET: jwtSecret, GREENTER_ENABLED: 'false', GREENTER_SIMULATION_ENABLED: 'false', GREENTER_ALLOW_PRODUCTION: 'false', DECOLECTA_API_KEY: '' } });
     for (let attempt = 0; attempt < 150; attempt++) {
       if (app.exitCode !== null) throw new Error(`Test backend exited. Log: ${path.join(temporary, 'backend.log')}`);
       try { if ((await fetch(`http://127.0.0.1:${appPort}/api/health`)).ok) break; } catch {}
@@ -90,8 +91,10 @@ test('stock adjustments use final quantities and atomic, branch-scoped, retry-sa
       await request('POST', '/stock-adjustments/batch', payload([set(8010, 20, 100)]), 401);
       authorization = `Bearer ${(await request('POST', '/auth/login', { username: 'mvpadmin', password })).accessToken}`;
       const admin = authorization;
-      await request('POST', '/users', { username: 'stock-seller', password: 'synthetic-seller-password', fullName: 'Vendedor', role: 'VENDEDOR', branchAssignments: [{ branchId: id(8002), role: 'VENDEDOR' }] });
-      authorization = `Bearer ${(await request('POST', '/auth/login', { username: 'stock-seller', password: 'synthetic-seller-password' })).accessToken}`;
+      const seller = await request('POST', '/users', { username: 'stock-seller', password: 'synthetic-seller-password', fullName: 'Vendedor', role: 'VENDEDOR', branchAssignments: [{ branchId: id(8002), role: 'VENDEDOR' }] });
+      // Check endpoint permissions independently of the seller login schedule.
+      const { JwtService } = require('@nestjs/jwt');
+      authorization = 'Bearer ' + new JwtService({ secret: jwtSecret }).sign({ sub: seller.id, username: seller.username, role: 'VENDEDOR' });
       await batch([set(8010, 20, 100)], 403);
       authorization = admin;
       await request('POST', '/stock-adjustments/batch', payload([set(8010, 20, 100)]), 400, '');

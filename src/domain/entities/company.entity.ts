@@ -1,4 +1,5 @@
 export interface CompanyBankAccount {
+  type?: 'BANK' | 'YAPE' | 'PLIN';
   bank: string;
   currency: 'PEN' | 'USD';
   accountNumber: string;
