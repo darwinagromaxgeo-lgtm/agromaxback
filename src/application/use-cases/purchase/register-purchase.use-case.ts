@@ -1,3 +1,5 @@
+import { CATEGORY_REPOSITORY, ICategoryRepository } from '../../../domain/repositories/category.repository';
+import { globalProductCatalogStatus } from '../../services/product-catalog-readiness';
 import { BadRequestException, Injectable, Inject } from '@nestjs/common';
 import { IPurchaseRepository, PURCHASE_REPOSITORY } from '../../../domain/repositories/purchase.repository';
 import { IStockRepository, STOCK_REPOSITORY } from '../../../domain/repositories/stock.repository';
@@ -43,7 +45,16 @@ export class RegisterPurchaseUseCase {
     private readonly recordStockMovement: RecordStockMovementUseCase,
     private readonly createAccountPayable: CreateAccountPayableUseCase,
     private readonly upsertProductLot: UpsertProductLotUseCase,
+    @Inject(CATEGORY_REPOSITORY) private readonly categoryRepository: ICategoryRepository,
   ) {}
+
+  /** A product created without prices from Compras becomes sellable once the purchase completes its data. */
+  private async readyStatus(product: any, updates: any) {
+    if (product.catalogStatus !== 'PENDING_REVIEW') return;
+    const merged = { ...product, ...updates };
+    const category = (await this.categoryRepository.findAll()).find(item => item.id === merged.categoryId) || null;
+    if (globalProductCatalogStatus(merged, category) === 'READY') updates.catalogStatus = 'READY';
+  }
 
   async execute(dto: CreatePurchaseDto, userId?: string, branchId?: string) {
     const isUsdPurchase = dto.totalCostUsd != null && dto.exchangeRate != null;
@@ -173,6 +184,7 @@ export class RegisterPurchaseUseCase {
           }
           if (dto.supplier) updates.supplier = dto.supplier;
 
+          await this.readyStatus(product, updates);
           await this.productRepository.update(product.id!, updates);
         }
       }

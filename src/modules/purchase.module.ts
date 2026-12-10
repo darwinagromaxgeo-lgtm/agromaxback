@@ -13,13 +13,14 @@ import { DeletePurchaseUseCase } from '../application/use-cases/purchase/delete-
 import { PurchaseController } from '../presentation/controllers/purchase.controller';
 import { StockModule } from './stock.module';
 import { ProductModule } from './product.module';
+import { CategoryModule } from './category.module';
 import { StockMovementModule } from './stock-movement.module';
 import { AccountPayableModule } from './account-payable.module';
 import { ProductLotModule } from './product-lot.module';
 import { PriceTierModule } from './price-tier.module';
 
 @Module({
-  imports: [MongooseModule.forFeature([{ name: PurchaseDocument.name, schema: PurchaseSchema }]), StockModule, ProductModule, StockMovementModule, AccountPayableModule, ProductLotModule, PriceTierModule],
+  imports: [MongooseModule.forFeature([{ name: PurchaseDocument.name, schema: PurchaseSchema }]), StockModule, ProductModule, StockMovementModule, AccountPayableModule, ProductLotModule, PriceTierModule, CategoryModule],
   controllers: [PurchaseController],
   providers: [{ provide: PURCHASE_REPOSITORY, useClass: MongoPurchaseRepository }, RegisterPurchaseUseCase, GetPurchasesUseCase, ReceivePurchaseUseCase, UpdateRemisionGuiaUseCase, UpdatePurchaseUseCase, EditPurchaseItemsUseCase, DeletePurchaseUseCase],
   exports: [PURCHASE_REPOSITORY],

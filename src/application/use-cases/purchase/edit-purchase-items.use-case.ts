@@ -1,3 +1,5 @@
+import { CATEGORY_REPOSITORY, ICategoryRepository } from '../../../domain/repositories/category.repository';
+import { globalProductCatalogStatus } from '../../services/product-catalog-readiness';
 import { Injectable, Inject, NotFoundException, BadRequestException } from '@nestjs/common';
 import { IPurchaseRepository, PURCHASE_REPOSITORY } from '../../../domain/repositories/purchase.repository';
 import { IStockRepository, STOCK_REPOSITORY } from '../../../domain/repositories/stock.repository';
@@ -19,7 +21,16 @@ export class EditPurchaseItemsUseCase {
     @Inject(PRICE_TIER_REPOSITORY) private readonly priceTierRepository: IPriceTierRepository,
     private readonly recordStockMovement: RecordStockMovementUseCase,
     private readonly upsertProductLot: UpsertProductLotUseCase,
+    @Inject(CATEGORY_REPOSITORY) private readonly categoryRepository: ICategoryRepository,
   ) {}
+
+  /** A product created without prices from Compras becomes sellable once the purchase completes its data. */
+  private async readyStatus(product: any, updates: any) {
+    if (product.catalogStatus !== 'PENDING_REVIEW') return;
+    const merged = { ...product, ...updates };
+    const category = (await this.categoryRepository.findAll()).find(item => item.id === merged.categoryId) || null;
+    if (globalProductCatalogStatus(merged, category) === 'READY') updates.catalogStatus = 'READY';
+  }
 
   async execute(
     purchaseId: string,
@@ -337,6 +348,7 @@ export class EditPurchaseItemsUseCase {
       updates.minMarginPercent = pricing.minMarginPercent;
       updates.minSalePrice = Math.round(pricing.unitCost * (1 + pricing.minMarginPercent / 100) * 100) / 100;
     }
+    await this.readyStatus(product, updates);
     await this.productRepository.update(product.id!, updates);
   }
 }

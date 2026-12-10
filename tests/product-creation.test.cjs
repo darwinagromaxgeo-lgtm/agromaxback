@@ -113,6 +113,15 @@ test('product creation saves the catalog, branch stock and Kardex atomically', {
       assert.equal(product.name, 'Ficha pendiente completa'); assert.equal(product.catalogStatus, 'PENDING_REVIEW'); assert.equal(product.control, 'Fungicida'); assert.equal(product.cultivo, 'Arroz'); assert.equal(product.dosis, '2 L/ha');
       const stored = await db.collection('products').findOne({ _id: new mongoose.Types.ObjectId(product.id) }); assert.equal(stored.control, 'Fungicida'); assert.equal(stored.cultivo, 'Arroz');
     });
+    await t.test('a product created without prices becomes sellable when its purchase supplies them', async () => {
+      const product = await request('POST', '/products', { name: 'Producto creado desde compra', categoryId: payload.categoryId, unit: payload.unit, prices: [] });
+      assert.equal(product.catalogStatus, 'PENDING_REVIEW');
+      await request('POST', '/purchases', { companyId: id(8001), supplier: 'PROVEEDOR SINTÉTICO', paymentType: 'CREDITO', paymentScheduleType: 'SINGLE_DATE', dueDate: '2030-01-01', items: [{ productId: product.id, quantity: 2, unitCost: 10, precioVenta: 15, taxType: 'GRAVADO' }] });
+      const stored = await db.collection('products').findOne({ _id: new mongoose.Types.ObjectId(product.id) });
+      assert.equal(stored.catalogStatus, 'READY');
+      assert.equal(stored.prices.length, 1);
+    });
+
     await t.test('presentations persist in creation, reads and edits without changing historical products', async () => {
       const before = await db.collection('products').findOne({ _id: oid(8010) });
       const product = await request('POST', '/products', { ...payload, name: 'Presentación nueva — 500 ml', presentation: '  500 ml  ', initialStocks: undefined });
