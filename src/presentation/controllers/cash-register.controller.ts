@@ -95,7 +95,7 @@ export class CashRegisterController {
   }
 
   @Patch(':id/entries/:entryId')
-  @ApiOperation({ summary: 'Editar entrada de caja', description: 'Corrige movimientos manuales con motivo e historial. En operaciones vinculadas conserva el importe y el comprobante original; permite identificar un método de pago faltante' })
+  @ApiOperation({ summary: 'Editar entrada de caja', description: 'Corrige movimientos manuales con motivo e historial. En operaciones vinculadas conserva el importe y el comprobante original; permite identificar un método de pago faltante y corregir el método de pago de ventas y abonos, replicándolo en la operación de origen sin alterar el comprobante emitido' })
   @ApiParam({ name: 'id', description: 'ID de la caja' })
   @ApiParam({ name: 'entryId', description: 'ID de la entrada' })
   async updateEntry(@Param('id') id: string, @Param('entryId') entryId: string, @Body() dto: EditEntryDto, @CurrentUser('id') userId: string) {

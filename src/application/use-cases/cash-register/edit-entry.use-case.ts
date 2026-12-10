@@ -25,8 +25,10 @@ export class EditEntryUseCase {
     const previousMethod = entryPaymentMethod(entry);
     const methodChanged = !!method && (entry.paymentMethodId !== method.id || previousMethod !== method.name);
     const linked = !!entry.referenceId || ['SALE', 'CREDIT_PAYMENT'].includes(entry.category);
-    if (linked && methodChanged && previousMethod && cashMethodKey(previousMethod) !== cashMethodKey(method!.name)) {
-      throw new BadRequestException('El método de pago pertenece a la venta o abono original. Corrígelo desde su operación de origen');
+    // Un administrador puede corregir el medio de pago de una venta o abono; el cambio se replica en su origen.
+    const sourceCorrection = linked && methodChanged && !!previousMethod && cashMethodKey(previousMethod) !== cashMethodKey(method!.name);
+    if (sourceCorrection && entry.referenceId && !['Sale', 'CreditAccount'].includes(entry.referenceType || '')) {
+      throw new BadRequestException('El método de pago pertenece a la operación original. Corrígelo desde su operación de origen');
     }
 
     const amountChanged = dto.amount !== entry.amount;
@@ -47,6 +49,19 @@ export class EditEntryUseCase {
       throw new BadRequestException(
         'No se puede modificar el monto de esta entrada porque pertenece a una operación vinculada. Revisa su corrección desde la operación de origen',
       );
+    }
+
+    const history = {
+      previousAmount: entry.amount,
+      newAmount: dto.amount,
+      reason: dto.reason.trim(),
+      editedBy: userId,
+      editedAt: new Date(),
+      previousPaymentMethodName: previousMethod || undefined,
+      newPaymentMethodName: method?.name || previousMethod || undefined,
+    };
+    if (sourceCorrection) {
+      return this.cashRegisterRepository.correctLinkedPaymentMethod(registerId, entryId, { id: method!.id!, name: method!.name }, { ...history, editedBy: userId as string });
     }
 
     const updateData: any = {

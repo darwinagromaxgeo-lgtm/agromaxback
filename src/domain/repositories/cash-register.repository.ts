@@ -1,4 +1,4 @@
-import { CashRegisterEntity } from '../entities/cash-register.entity';
+import { CashRegisterEntity, CashRegisterEditHistory } from '../entities/cash-register.entity';
 
 export interface ICashRegisterRepository {
   create(register: CashRegisterEntity): Promise<CashRegisterEntity>;
@@ -15,6 +15,8 @@ export interface ICashRegisterRepository {
   addEntry(id: string, entry: any, branchId?: string): Promise<CashRegisterEntity | null>;
   updateEntry(registerId: string, entryId: string, data: any, branchId?: string): Promise<CashRegisterEntity | null>;
   updateOpenEntry(registerId: string, entryId: string, data: any): Promise<CashRegisterEntity | null>;
+  /** Changes the payment method of a sale or credit-payment entry together with its source, atomically. */
+  correctLinkedPaymentMethod(registerId: string, entryId: string, method: { id: string; name: string }, history: CashRegisterEditHistory): Promise<CashRegisterEntity | null>;
 }
 
 export const CASH_REGISTER_REPOSITORY = 'CASH_REGISTER_REPOSITORY';

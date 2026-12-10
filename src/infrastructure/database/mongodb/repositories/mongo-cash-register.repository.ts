@@ -1,8 +1,9 @@
-import { Injectable, ConflictException } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
 import { ICashRegisterRepository } from '../../../../domain/repositories/cash-register.repository';
-import { CashRegisterEntity } from '../../../../domain/entities/cash-register.entity';
+import { CashRegisterEntity, CashRegisterEditHistory } from '../../../../domain/entities/cash-register.entity';
+import { cashMethodKey, entryPaymentMethod } from '../../../../shared/utils/cash-summary';
 import { CashRegisterDocument, CashRegisterDoc } from '../schemas/cash-register.schema';
 
 @Injectable()
@@ -95,7 +96,56 @@ export class MongoCashRegisterRepository implements ICashRegisterRepository {
     return result;
   }
 
-  private async writeEntry(registerId: string, entryId: string, data: any, onlyOpen: boolean): Promise<CashRegisterEntity | null> {
+  async correctLinkedPaymentMethod(registerId: string, entryId: string, method: { id: string; name: string }, history: CashRegisterEditHistory): Promise<CashRegisterEntity | null> {
+    const changed = new ConflictException('La caja cambió o fue cerrada. Actualiza la pantalla');
+    const cents = (value: number) => Math.round(value * 100);
+    const methodId = new Types.ObjectId(method.id), now = new Date();
+    const db = this.model.db.db!;
+    const session = await this.model.db.startSession();
+    try {
+      let result: any;
+      await session.withTransaction(async () => {
+        const register: any = await this.model.findOne({ _id: registerId, status: 'OPEN' }).session(session).lean().exec();
+        const entry = register?.entries.find((e: any) => String(e._id) === entryId && !e.isDeleted);
+        if (!entry) throw changed;
+        const branch = register.branch;
+        const previousName = entryPaymentMethod(entry), previousKey = cashMethodKey(previousName);
+        const sameMethod = (payment: any) => (!!entry.paymentMethodId && String(payment.paymentMethod) === String(entry.paymentMethodId)) || cashMethodKey(payment.paymentMethodName || '') === previousKey;
+        const correctSale = async (saleId: any, required: boolean) => {
+          const sale = await db.collection<any>('sales').findOne({ _id: new Types.ObjectId(String(saleId)), branch }, { session });
+          if (!sale) { if (required) throw new ConflictException('No se encontró la venta original de este movimiento'); return; }
+          if (sale.isCancelled) { if (required) throw new BadRequestException('La venta de este movimiento está anulada'); return; }
+          const payments = sale.payments || [];
+          if (!payments.length) return;
+          const index = payments.findIndex((p: any) => sameMethod(p) && cents(p.amount) === cents(entry.amount));
+          if (index < 0) { if (required) throw new ConflictException('El pago registrado en la venta no coincide con este movimiento. Revisa la venta'); return; }
+          const write = await db.collection('sales').updateOne(
+            { _id: sale._id, branch, isCancelled: { $ne: true }, [`payments.${index}.paymentMethodName`]: payments[index].paymentMethodName, [`payments.${index}.amount`]: payments[index].amount },
+            { $set: { [`payments.${index}.paymentMethod`]: methodId, [`payments.${index}.paymentMethodName`]: method.name, updatedAt: now }, $inc: { __v: 1 } }, { session });
+          if (write.modifiedCount !== 1) throw new ConflictException('La venta cambió durante la corrección. Actualiza la pantalla');
+        };
+        // The fiscal document already issued keeps its own data: only the sale, the credit payment and cash change.
+        if (entry.referenceId && entry.referenceType === 'Sale') await correctSale(entry.referenceId, true);
+        if (entry.referenceId && entry.referenceType === 'CreditAccount') {
+          const credits = db.collection<any>('credit_accounts');
+          const credit = await credits.findOne({ _id: entry.referenceId, branch, 'payments.cashRegisterEntryId': entry._id }, { session });
+          if (!credit) throw new ConflictException('No se encontró el abono original de este movimiento');
+          const payment = credit.payments.find((p: any) => String(p.cashRegisterEntryId) === String(entry._id));
+          await credits.updateOne({ _id: credit._id, branch, 'payments.cashRegisterEntryId': entry._id }, { $set: { 'payments.$.paymentMethod': methodId, 'payments.$.paymentMethodName': method.name, updatedAt: now }, $inc: { __v: 1 } }, { session });
+          const initialSale = String(payment?.notes || '').match(/^Abono inicial de venta ([a-f0-9]{24})$/i)?.[1];
+          if (initialSale) await correctSale(initialSale, false);
+        }
+        const description = /\s+\[[^\]]+\]\s*$/.test(entry.description) ? entry.description.replace(/\s+\[[^\]]+\]\s*$/, ` [${method.name}]`) : entry.description;
+        result = await this.writeEntry(registerId, entryId, { paymentMethodId: method.id, paymentMethodName: method.name, description, $push: { editHistory: history } }, true, session);
+        if (!result) throw changed;
+      });
+      return result;
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  private async writeEntry(registerId: string, entryId: string, data: any, onlyOpen: boolean, session?: ClientSession): Promise<CashRegisterEntity | null> {
     const setFields: any = {};
     const pushFields: any = {};
     for (const [key, value] of Object.entries(data)) {
@@ -114,7 +164,7 @@ export class MongoCashRegisterRepository implements ICashRegisterRepository {
     const doc = await this.model.findOneAndUpdate(
       { _id: registerId, ...(onlyOpen ? { status: 'OPEN', entries: { $elemMatch: { _id: entryId, isDeleted: { $ne: true } } } } : { 'entries._id': entryId }) },
       update,
-      { new: true },
+      { new: true, session },
     ).lean().exec();
     return doc ? this.toEntity(doc) : null;
   }

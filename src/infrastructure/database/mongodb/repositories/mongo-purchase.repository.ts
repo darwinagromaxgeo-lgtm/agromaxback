@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { IPurchaseRepository } from '../../../../domain/repositories/purchase.repository';
@@ -65,8 +65,14 @@ export class MongoPurchaseRepository implements IPurchaseRepository {
         ...(i.taxType ? { taxType: i.taxType } : {}),
       }));
     }
-    const created = await this.purchaseModel.create(doc);
-    return this.toEntity(created.toObject());
+    try {
+      const created = await this.purchaseModel.create(doc);
+      return this.toEntity(created.toObject());
+    } catch (error: any) {
+      if (error?.code !== 11000) throw error;
+      const number = [purchase.documentSeries, purchase.documentNumber].filter(Boolean).join('-');
+      throw new ConflictException(`El comprobante ${number} de este proveedor ya está registrado en Compras. Revisa el listado antes de volver a guardarlo`);
+    }
   }
 
   async findAll(

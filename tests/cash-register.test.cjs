@@ -91,7 +91,29 @@ test('cash movements distinguish physical money, preserve their sources and clos
     assert.equal(summary.expectedCash, 173.10);
     const saleEntry = register.entries.find(e => e.referenceId === sale.id && e.paymentMethodName === 'Efectivo');
     await request('PATCH', `/cash-registers/${registerId}/entries/${saleEntry.id}`, { amount: 67, reason: 'Intento de alterar venta' }, 400);
-    await request('PATCH', `/cash-registers/${registerId}/entries/${saleEntry.id}`, { amount: 68, reason: 'Intento de alterar medio', paymentMethodId: yape.id }, 400);
+    {
+      // An administrator corrects the payment method: sale, credit payment and cash move together; totals stay.
+      const totalBefore = summarizeCash(register.openingBalance, register.entries);
+      register = await request('PATCH', `/cash-registers/${registerId}/entries/${saleEntry.id}`, { amount: 68, reason: 'El cliente pagó por transferencia', paymentMethodId: bank.id });
+      const corrected = register.entries.find(e => e.id === saleEntry.id);
+      assert.equal(corrected.paymentMethodName, 'Transferencia');
+      assert.match(corrected.description, /\[Transferencia\]$/);
+      assert.equal(corrected.amount, 68);
+      assert.equal(corrected.editHistory.at(-1).previousPaymentMethodName, 'Efectivo');
+      const storedSale = await db.collection('sales').findOne({ _id: new mongoose.Types.ObjectId(sale.id) });
+      assert.deepEqual(storedSale.payments.map(p => [p.paymentMethodName, p.amount, String(p.paymentMethod)]), [['Transferencia', 68, bank.id], ['Yape', 50, yape.id]]);
+      const creditEntry = register.entries.find(e => e.category === 'CREDIT_PAYMENT');
+      register = await request('PATCH', `/cash-registers/${registerId}/entries/${creditEntry.id}`, { amount: creditEntry.amount, reason: 'El abono fue en efectivo', paymentMethodId: id(8006) });
+      const storedCredit = await db.collection('credit_accounts').findOne({ 'payments.cashRegisterEntryId': new mongoose.Types.ObjectId(creditEntry.id) });
+      assert.equal(storedCredit.payments.find(p => String(p.cashRegisterEntryId) === creditEntry.id).paymentMethodName, 'Efectivo');
+      const totalMoved = summarizeCash(register.openingBalance, register.entries);
+      assert.equal(totalMoved.balance, totalBefore.balance);
+      assert.equal(totalMoved.expectedCash, Math.round((totalBefore.expectedCash - 68 + creditEntry.amount) * 100) / 100);
+      // Restore the original methods so the remaining expectations of this scenario stay valid.
+      await request('PATCH', `/cash-registers/${registerId}/entries/${saleEntry.id}`, { amount: 68, reason: 'Restaurar medio original', paymentMethodId: id(8006) });
+      register = await request('PATCH', `/cash-registers/${registerId}/entries/${creditEntry.id}`, { amount: creditEntry.amount, reason: 'Restaurar medio original', paymentMethodId: yape.id });
+      assert.deepEqual(summarizeCash(register.openingBalance, register.entries), totalBefore);
+    }
     for (const linked of register.entries.filter(e => e.referenceId)) {
       const before = await request('GET', '/cash-registers/today');
       for (const change of [{ voucherType: 'BOLETA' }, { voucherType: 'FACTURA' }, { voucherSeries: 'B999' }, { voucherNumber: '99999999' }]) {
