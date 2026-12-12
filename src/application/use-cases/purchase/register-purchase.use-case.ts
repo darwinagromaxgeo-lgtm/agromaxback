@@ -57,12 +57,12 @@ export class RegisterPurchaseUseCase {
   }
 
   async execute(dto: CreatePurchaseDto, userId?: string, branchId?: string) {
-    const isUsdPurchase = dto.totalCostUsd != null && dto.exchangeRate != null;
+    const isUsdPurchase = dto.totalCostUsd != null && (dto.exchangeRate != null || dto.totalCostUsd === 0);
     let roundedTotal: number;
     let items = dto.items || [];
 
     if (isUsdPurchase) {
-      roundedTotal = Math.round(dto.totalCostUsd! * dto.exchangeRate! * 100) / 100;
+      roundedTotal = Math.round(dto.totalCostUsd! * (dto.exchangeRate ?? 0) * 100) / 100;
       const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
       const proratedUnitCost = totalQuantity > 0 ? Math.round((roundedTotal / totalQuantity) * 100) / 100 : 0;
       items = items.map(item => ({ ...item, unitCost: item.unitCost ?? proratedUnitCost }));
@@ -78,6 +78,10 @@ export class RegisterPurchaseUseCase {
 
     const purchaseDate = dto.date ? new Date(dto.date) : getNowInTimezone();
     const paymentType = (dto.paymentType || 'CONTADO') as 'CONTADO' | 'CREDITO' | 'PENDIENTE_ACUERDO';
+    const invoiceTotal = isUsdPurchase ? dto.totalCostUsd : roundedTotal;
+    if (invoiceTotal === 0 && paymentType !== 'CONTADO') {
+      throw new BadRequestException('Una compra con total cero no genera cuotas ni cuenta por pagar');
+    }
     const normalizedItems = items.map((i: any) => ({
       ...i,
       markupPercent: i.markupPercent ?? 20,

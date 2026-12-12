@@ -1,4 +1,6 @@
 import { Injectable, Inject, NotFoundException, BadRequestException } from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
+import { Connection } from 'mongoose';
 import { IPurchaseRepository, PURCHASE_REPOSITORY } from '../../../domain/repositories/purchase.repository';
 import { IStockRepository, STOCK_REPOSITORY } from '../../../domain/repositories/stock.repository';
 import { IProductRepository, PRODUCT_REPOSITORY } from '../../../domain/repositories/product.repository';
@@ -25,9 +27,19 @@ export class ReceivePurchaseUseCase {
     @Inject(PRODUCT_REPOSITORY) private readonly productRepository: IProductRepository,
     private readonly recordStockMovement: RecordStockMovementUseCase,
     private readonly upsertProductLot: UpsertProductLotUseCase,
+    @InjectConnection() private readonly connection: Connection,
   ) {}
 
   async execute(purchaseId: string, input: RegisterReceptionInput) {
+    if (input.items.length === 0) {
+      // A bonus-only reception commits its receipt and inventory together.
+      this.connection.base.set('transactionAsyncLocalStorage', true);
+      return this.connection.transaction(() => this.receive(purchaseId, input));
+    }
+    return this.receive(purchaseId, input);
+  }
+
+  private async receive(purchaseId: string, input: RegisterReceptionInput) {
     const purchase = await this.purchaseRepository.findById(purchaseId);
     if (!purchase) throw new NotFoundException('Compra no encontrada');
     if (purchase.receptionStatus === 'RECEIVED') throw new BadRequestException('Esta compra ya fue recibida completamente');
@@ -93,7 +105,7 @@ export class ReceivePurchaseUseCase {
     }
 
     // Auto-receive all bonification items that haven't been received yet
-    const bonifItems = (purchase as any).bonificationItems || [];
+    const bonifItems = purchase.bonificationItems ?? [];
     for (const bonifItem of bonifItems) {
       if ((bonifItem.receivedQty || 0) >= bonifItem.quantity) continue;
 

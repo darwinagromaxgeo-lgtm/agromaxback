@@ -122,6 +122,55 @@ test('product creation saves the catalog, branch stock and Kardex atomically', {
       assert.equal(stored.prices.length, 1);
     });
 
+    await t.test('zero-total invoices receive stock without touching cash, debt or sale prices', async () => {
+      const product = await request('POST', '/products', { ...payload, name: 'Producto de compra a costo cero' });
+      const productId = new mongoose.Types.ObjectId(product.id);
+      const invoice = { companyId: id(8001), supplier: 'PROVEEDOR SINTÉTICO', documentType: 'FACTURA', documentSeries: 'F001', documentNumber: '100' };
+      const cashBefore = await db.collection('cash_registers').find().toArray();
+      const pricesBefore = (await db.collection('products').findOne({ _id: productId })).prices;
+      const stock = () => db.collection('stocks').findOne({ product: productId, company: oid(8001), branch: oid(8002) });
+      const regular = { ...invoice, totalCost: 0, items: [{ productId: product.id, quantity: 2, unitCost: 0 }] };
+
+      for (const paymentType of ['CREDITO', 'PENDIENTE_ACUERDO']) {
+        await request('POST', '/purchases', { ...regular, paymentType }, 400);
+      }
+      assert.equal(await db.collection('purchases').countDocuments({ documentNumber: '100' }), 0);
+
+      const purchase = await request('POST', '/purchases', regular);
+      assert.equal(purchase.totalCost, 0);
+      assert.equal(purchase.receptionStatus, 'PENDING');
+      await request('PATCH', `/purchases/${purchase.id}`, { paymentType: 'CREDITO' }, 400);
+      assert.equal((await stock()).quantity, 10);
+      const received = await request('POST', `/purchases/${purchase.id}/receive`, { items: [{ productId: product.id, quantity: 2 }] });
+      assert.equal(received.receptionStatus, 'RECEIVED');
+      assert.equal((await stock()).quantity, 12);
+
+      const bonus = await request('POST', '/purchases', { ...invoice, documentNumber: '101', totalCostUsd: 0, bonificationItems: [{ productId: product.id, quantity: 3 }] });
+      assert.equal(bonus.totalCost, 0);
+      assert.equal(bonus.totalCostUsd, 0);
+      assert.equal(bonus.receptionStatus, 'PENDING');
+      const savedBonus = await request('GET', `/purchases/${bonus.id}`);
+      assert.equal(savedBonus.bonificationItems[0].productName, product.name);
+      assert.equal((await stock()).quantity, 12);
+      const receiveBonus = () => request('POST', `/purchases/${bonus.id}/receive`, { items: [] });
+      const repeated = await Promise.allSettled([receiveBonus(), receiveBonus()]);
+      const receipt = repeated.find(result => result.status === 'fulfilled');
+      assert.ok(receipt);
+      assert.equal(repeated.find(result => result.status === 'rejected')?.reason.actual, 400);
+      const receivedBonus = receipt.value;
+      assert.equal(receivedBonus.receptionStatus, 'RECEIVED');
+      assert.equal(receivedBonus.bonificationItems[0].receivedQty, 3);
+      await request('POST', `/purchases/${bonus.id}/receive`, { items: [] }, 400);
+      assert.equal((await stock()).quantity, 15);
+
+      const purchaseIds = [purchase.id, bonus.id].map(value => new mongoose.Types.ObjectId(value));
+      const movements = await db.collection('stock_movements').find({ referenceId: { $in: purchaseIds } }).sort({ _id: 1 }).toArray();
+      assert.deepEqual(movements.map(({ movementType, quantity }) => [movementType, quantity]), [['PURCHASE', 2], ['PURCHASE_BONUS', 3]]);
+      assert.equal(await db.collection('accounts_payable').countDocuments({ purchase: { $in: purchaseIds } }), 0);
+      assert.deepEqual(await db.collection('cash_registers').find().toArray(), cashBefore);
+      assert.deepEqual((await db.collection('products').findOne({ _id: productId })).prices, pricesBefore);
+    });
+
     await t.test('presentations persist in creation, reads and edits without changing historical products', async () => {
       const before = await db.collection('products').findOne({ _id: oid(8010) });
       const product = await request('POST', '/products', { ...payload, name: 'Presentación nueva — 500 ml', presentation: '  500 ml  ', initialStocks: undefined });

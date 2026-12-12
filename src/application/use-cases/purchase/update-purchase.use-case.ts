@@ -25,6 +25,21 @@ export class UpdatePurchaseUseCase {
       dto.paymentScheduleType !== undefined ||
       dto.dueDate !== undefined ||
       dto.installments !== undefined;
+    const newPaymentType = (dto.paymentType ?? existing.paymentType) as 'CONTADO' | 'CREDITO' | 'PENDIENTE_ACUERDO';
+    const isUsdPurchase = existing.totalCostUsd != null;
+    const effectiveTotalUsd = dto.totalCostUsd ?? existing.totalCostUsd;
+    const effectiveExchangeRate = dto.exchangeRate ?? existing.exchangeRate;
+    const changingCurrency = isUsdPurchase && (dto.totalCostUsd !== undefined || dto.exchangeRate !== undefined);
+    const invoiceTotal = isUsdPurchase ? effectiveTotalUsd : existing.totalCost;
+    if ((changingPayment || changingCurrency) && invoiceTotal === 0 && newPaymentType !== 'CONTADO') {
+      throw new BadRequestException('Una compra con total cero no genera cuotas ni cuenta por pagar');
+    }
+    if (changingCurrency && effectiveTotalUsd! > 0 && !(effectiveExchangeRate && effectiveExchangeRate > 0)) {
+      throw new BadRequestException('Ingresa un tipo de cambio válido para el monto en dólares');
+    }
+    const effectiveTotalPen = isUsdPurchase
+      ? Math.round(effectiveTotalUsd! * (effectiveExchangeRate ?? 1) * 100) / 100
+      : existing.totalCost;
 
     if (changingPayment && ap) {
       if (ap.paidAmount > 0)
@@ -44,8 +59,13 @@ export class UpdatePurchaseUseCase {
     if (dto.documentNumber !== undefined) updateData.documentNumber = dto.documentNumber || undefined;
     if (dto.issueDate !== undefined) updateData.issueDate = dto.issueDate ? new Date(dto.issueDate) : undefined;
 
+    if (changingCurrency && (!ap || ap.paidAmount === 0)) {
+      updateData.totalCost = effectiveTotalPen;
+      if (dto.totalCostUsd !== undefined) updateData.totalCostUsd = dto.totalCostUsd;
+      if (dto.exchangeRate !== undefined) updateData.exchangeRate = dto.exchangeRate;
+    }
+
     if (changingPayment) {
-      const newPaymentType = (dto.paymentType ?? existing.paymentType) as 'CONTADO' | 'CREDITO' | 'PENDIENTE_ACUERDO';
       updateData.paymentType = newPaymentType;
 
       if (newPaymentType === 'CONTADO') {
@@ -61,13 +81,6 @@ export class UpdatePurchaseUseCase {
 
         updateData.paymentScheduleType = scheduleType as any;
 
-        const isUsdPurchase = existing.totalCostUsd != null;
-        const effectiveTotalUsd = dto.totalCostUsd ?? existing.totalCostUsd;
-        const effectiveExchangeRate = dto.exchangeRate ?? existing.exchangeRate ?? 1;
-        const effectiveTotalPen = isUsdPurchase
-          ? Math.round(effectiveTotalUsd! * effectiveExchangeRate * 100) / 100
-          : existing.totalCost;
-
         if (ap) {
           const apUpdate: Partial<AccountPayableEntity> = {
             paymentScheduleType: scheduleType,
@@ -78,7 +91,7 @@ export class UpdatePurchaseUseCase {
               ? dto.installments.map(i => ({ amount: i.amount, dueDate: new Date(i.dueDate), status: 'PENDING' as const }))
               : scheduleType !== 'INSTALLMENTS' ? [] : ap.installments,
           };
-          if (isUsdPurchase && (dto.totalCostUsd !== undefined || dto.exchangeRate !== undefined)) {
+          if (changingCurrency) {
             apUpdate.totalAmount = effectiveTotalUsd!;
             apUpdate.totalAmountPen = effectiveTotalPen;
             apUpdate.pendingAmount = effectiveTotalUsd!;
@@ -102,25 +115,12 @@ export class UpdatePurchaseUseCase {
       }
     }
 
-    // Exchange rate update without payment type change (e.g., fix typo in TC)
-    if (!changingPayment && (dto.totalCostUsd !== undefined || dto.exchangeRate !== undefined)) {
-      const isUsdPurchase = existing.totalCostUsd != null;
-      if (isUsdPurchase && ap && ap.paidAmount === 0) {
-        const effectiveTotalUsd = dto.totalCostUsd ?? existing.totalCostUsd!;
-        const effectiveExchangeRate = dto.exchangeRate ?? existing.exchangeRate ?? 1;
-        const newTotalPen = Math.round(effectiveTotalUsd * effectiveExchangeRate * 100) / 100;
-        updateData.totalCost = newTotalPen;
-        updateData.totalCostUsd = effectiveTotalUsd;
-        updateData.exchangeRate = effectiveExchangeRate;
-        await this.apRepository.update(ap.id!, {
-          totalAmount: effectiveTotalUsd,
-          totalAmountPen: newTotalPen,
-          pendingAmount: effectiveTotalUsd,
-        });
-      } else if (isUsdPurchase) {
-        if (dto.totalCostUsd !== undefined) updateData.totalCostUsd = dto.totalCostUsd;
-        if (dto.exchangeRate !== undefined) updateData.exchangeRate = dto.exchangeRate;
-      }
+    if (!changingPayment && changingCurrency && ap && ap.paidAmount === 0) {
+      await this.apRepository.update(ap.id!, {
+        totalAmount: effectiveTotalUsd!,
+        totalAmountPen: effectiveTotalPen,
+        pendingAmount: effectiveTotalUsd!,
+      });
     }
 
     return this.purchaseRepository.update(id, updateData);
