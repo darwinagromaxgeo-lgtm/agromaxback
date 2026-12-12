@@ -21,6 +21,10 @@ export class EditHistorySubdoc {
 
   @Prop() previousPaymentMethodName?: string;
   @Prop() newPaymentMethodName?: string;
+  @Prop() previousAmountFromRegister?: number;
+  @Prop() newAmountFromRegister?: number;
+  @Prop() previousFundingNote?: string;
+  @Prop() newFundingNote?: string;
 }
 
 export const EditHistorySubdocSchema = SchemaFactory.createForClass(EditHistorySubdoc);
@@ -38,6 +42,9 @@ export class CashRegisterEntrySubdoc {
 
   @Prop({ required: true })
   amount: number;
+
+  @Prop() amountFromRegister?: number;
+  @Prop() fundingNote?: string;
 
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'PaymentMethodDocument' })
   paymentMethodId?: Types.ObjectId;

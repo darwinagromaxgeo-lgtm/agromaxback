@@ -6,6 +6,11 @@ import { CashRegisterEntity, CashRegisterEditHistory } from '../../../../domain/
 import { cashMethodKey, entryPaymentMethod } from '../../../../shared/utils/cash-summary';
 import { CashRegisterDocument, CashRegisterDoc } from '../schemas/cash-register.schema';
 
+function revisionFilter(revision?: number) {
+  if (revision === undefined) return {};
+  return revision === 0 ? { $or: [{ __v: 0 }, { __v: { $exists: false } }] } : { __v: revision };
+}
+
 @Injectable()
 export class MongoCashRegisterRepository implements ICashRegisterRepository {
   constructor(
@@ -57,8 +62,7 @@ export class MongoCashRegisterRepository implements ICashRegisterRepository {
   }
 
   async closeIfUnchanged(id: string, revision: number, data: Partial<CashRegisterEntity>): Promise<CashRegisterEntity | null> {
-    const version = revision === 0 ? { $or: [{ __v: 0 }, { __v: { $exists: false } }] } : { __v: revision };
-    const doc = await this.model.findOneAndUpdate({ _id: id, status: 'OPEN', ...version }, { $set: data, $inc: { __v: 1 } }, { new: true }).lean().exec();
+    const doc = await this.model.findOneAndUpdate({ _id: id, status: 'OPEN', ...revisionFilter(revision) }, { $set: data, $inc: { __v: 1 } }, { new: true }).lean().exec();
     return doc ? this.toEntity(doc) : null;
   }
 
@@ -80,8 +84,8 @@ export class MongoCashRegisterRepository implements ICashRegisterRepository {
     return this.toEntity(doc);
   }
 
-  async addEntry(id: string, entry: any): Promise<CashRegisterEntity | null> {
-    const doc = await this.model.findOneAndUpdate({ _id: id, status: 'OPEN' }, { $push: { entries: entry }, $inc: { __v: 1 } }, { new: true }).lean().exec();
+  async addEntry(id: string, entry: any, expectedRevision?: number): Promise<CashRegisterEntity | null> {
+    const doc = await this.model.findOneAndUpdate({ _id: id, status: 'OPEN', ...revisionFilter(expectedRevision) }, { $push: { entries: entry }, $inc: { __v: 1 } }, { new: true }).lean().exec();
     if (!doc) throw new ConflictException('La caja cambió o fue cerrada. Actualiza la pantalla');
     return this.toEntity(doc);
   }
@@ -90,8 +94,8 @@ export class MongoCashRegisterRepository implements ICashRegisterRepository {
     return this.writeEntry(registerId, entryId, data, false);
   }
 
-  async updateOpenEntry(registerId: string, entryId: string, data: any): Promise<CashRegisterEntity | null> {
-    const result = await this.writeEntry(registerId, entryId, data, true);
+  async updateOpenEntry(registerId: string, entryId: string, data: any, expectedRevision?: number): Promise<CashRegisterEntity | null> {
+    const result = await this.writeEntry(registerId, entryId, data, true, undefined, expectedRevision);
     if (!result) throw new ConflictException('La caja cambió o fue cerrada. Actualiza la pantalla');
     return result;
   }
@@ -145,7 +149,7 @@ export class MongoCashRegisterRepository implements ICashRegisterRepository {
     }
   }
 
-  private async writeEntry(registerId: string, entryId: string, data: any, onlyOpen: boolean, session?: ClientSession): Promise<CashRegisterEntity | null> {
+  private async writeEntry(registerId: string, entryId: string, data: any, onlyOpen: boolean, session?: ClientSession, expectedRevision?: number): Promise<CashRegisterEntity | null> {
     const setFields: any = {};
     const pushFields: any = {};
     for (const [key, value] of Object.entries(data)) {
@@ -162,7 +166,7 @@ export class MongoCashRegisterRepository implements ICashRegisterRepository {
     if (Object.keys(pushFields).length > 0) update.$push = pushFields;
 
     const doc = await this.model.findOneAndUpdate(
-      { _id: registerId, ...(onlyOpen ? { status: 'OPEN', entries: { $elemMatch: { _id: entryId, isDeleted: { $ne: true } } } } : { 'entries._id': entryId }) },
+      { _id: registerId, ...revisionFilter(expectedRevision), ...(onlyOpen ? { status: 'OPEN', entries: { $elemMatch: { _id: entryId, isDeleted: { $ne: true } } } } : { 'entries._id': entryId }) },
       update,
       { new: true, session },
     ).lean().exec();
@@ -190,6 +194,8 @@ export class MongoCashRegisterRepository implements ICashRegisterRepository {
         category: e.category,
         description: e.description,
         amount: e.amount,
+        amountFromRegister: e.amountFromRegister,
+        fundingNote: e.fundingNote || undefined,
         paymentMethodId: e.paymentMethodId?.toString(),
         paymentMethodName: e.paymentMethodName,
         paymentGroupId: e.paymentGroupId,
@@ -211,6 +217,10 @@ export class MongoCashRegisterRepository implements ICashRegisterRepository {
           editedAt: h.editedAt,
           previousPaymentMethodName: h.previousPaymentMethodName,
           newPaymentMethodName: h.newPaymentMethodName,
+          previousAmountFromRegister: h.previousAmountFromRegister,
+          newAmountFromRegister: h.newAmountFromRegister,
+          previousFundingNote: h.previousFundingNote,
+          newFundingNote: h.newFundingNote,
         })),
         createdBy: e.createdBy?.toString(),
         createdAt: e.createdAt,

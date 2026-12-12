@@ -12,9 +12,9 @@ export interface ICashRegisterRepository {
     newBalance: number,
     historyEntry: { previousAmount: number; newAmount: number; reason: string; adjustedBy?: string; adjustedAt: Date }, branchId?: string,
   ): Promise<CashRegisterEntity | null>;
-  addEntry(id: string, entry: any, branchId?: string): Promise<CashRegisterEntity | null>;
+  addEntry(id: string, entry: any, expectedRevision?: number): Promise<CashRegisterEntity | null>;
   updateEntry(registerId: string, entryId: string, data: any, branchId?: string): Promise<CashRegisterEntity | null>;
-  updateOpenEntry(registerId: string, entryId: string, data: any): Promise<CashRegisterEntity | null>;
+  updateOpenEntry(registerId: string, entryId: string, data: any, expectedRevision?: number): Promise<CashRegisterEntity | null>;
   /** Changes the payment method of a sale or credit-payment entry together with its source, atomically. */
   correctLinkedPaymentMethod(registerId: string, entryId: string, method: { id: string; name: string }, history: CashRegisterEditHistory): Promise<CashRegisterEntity | null>;
 }

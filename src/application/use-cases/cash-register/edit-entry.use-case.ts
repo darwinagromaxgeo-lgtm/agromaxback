@@ -2,7 +2,8 @@ import { Injectable, Inject, BadRequestException } from '@nestjs/common';
 import { ICashRegisterRepository, CASH_REGISTER_REPOSITORY } from '../../../domain/repositories/cash-register.repository';
 import { EditEntryDto } from '../../dtos/cash-register/edit-entry.dto';
 import { IPaymentMethodRepository, PAYMENT_METHOD_REPOSITORY } from '../../../domain/repositories/payment-method.repository';
-import { entryPaymentMethod, cashMethodKey } from '../../../shared/utils/cash-summary';
+import { entryPaymentMethod, cashMethodKey, registerExpense } from '../../../shared/utils/cash-summary';
+import { assertAvailableCash, resolveExpenseFunding } from './expense-funding';
 
 @Injectable()
 export class EditEntryUseCase {
@@ -32,6 +33,15 @@ export class EditEntryUseCase {
     }
 
     const amountChanged = dto.amount !== entry.amount;
+    const canEditFunding = entry.type === 'EXPENSE' && !linked;
+    if (!canEditFunding && (dto.amountFromRegister != null || dto.fundingNote != null)) {
+      throw new BadRequestException('El origen de fondos se edita en egresos manuales');
+    }
+    const previousRegisterAmount = entry.amountFromRegister;
+    const amountFromRegister = dto.amountFromRegister
+      ?? (previousRegisterAmount === entry.amount ? dto.amount : previousRegisterAmount);
+    const funding = resolveExpenseFunding(dto.amount, amountFromRegister, dto.fundingNote ?? entry.fundingNote);
+    const fundingChanged = funding.amountFromRegister !== previousRegisterAmount || funding.fundingNote !== entry.fundingNote;
     const voucherChanged = dto.voucherType !== undefined && dto.voucherType !== entry.voucherType;
     const voucherSeriesChanged = dto.voucherSeries !== undefined && (dto.voucherSeries || '') !== (entry.voucherSeries || '');
     const voucherNumberChanged = dto.voucherNumber !== undefined && (dto.voucherNumber || '') !== (entry.voucherNumber || '');
@@ -40,7 +50,7 @@ export class EditEntryUseCase {
       throw new BadRequestException('El comprobante, su serie y su número pertenecen a la operación original y no se pueden modificar desde Caja. Revisa el comprobante desde su operación de origen');
     }
 
-    if (!amountChanged && !voucherChanged && !voucherSeriesChanged && !voucherNumberChanged && !methodChanged) {
+    if (!amountChanged && !voucherChanged && !voucherSeriesChanged && !voucherNumberChanged && !methodChanged && !fundingChanged) {
       throw new BadRequestException('No hay cambios para guardar.');
     }
 
@@ -51,6 +61,11 @@ export class EditEntryUseCase {
       );
     }
 
+    const newMethod = method?.name ?? previousMethod;
+    if (canEditFunding && cashMethodKey(newMethod) === 'efectivo') {
+      const oldCashExpense = cashMethodKey(previousMethod) === 'efectivo' ? registerExpense(entry) : 0;
+      assertAvailableCash(register, (funding.amountFromRegister ?? dto.amount) - oldCashExpense);
+    }
     const history = {
       previousAmount: entry.amount,
       newAmount: dto.amount,
@@ -59,31 +74,29 @@ export class EditEntryUseCase {
       editedAt: new Date(),
       previousPaymentMethodName: previousMethod || undefined,
       newPaymentMethodName: method?.name || previousMethod || undefined,
+      ...(fundingChanged ? {
+        previousAmountFromRegister: previousRegisterAmount,
+        newAmountFromRegister: funding.amountFromRegister,
+        previousFundingNote: entry.fundingNote,
+        newFundingNote: funding.fundingNote,
+      } : {}),
     };
     if (sourceCorrection) {
       return this.cashRegisterRepository.correctLinkedPaymentMethod(registerId, entryId, { id: method!.id!, name: method!.name }, { ...history, editedBy: userId as string });
     }
 
-    const updateData: any = {
-      $push: {
-        editHistory: {
-          previousAmount: entry.amount,
-          newAmount: dto.amount,
-          reason: dto.reason.trim(),
-          editedBy: userId,
-          editedAt: new Date(),
-          previousPaymentMethodName: previousMethod || undefined,
-          newPaymentMethodName: method?.name || previousMethod || undefined,
-        },
-      },
-    };
+    const updateData: any = { $push: { editHistory: history } };
     if (amountChanged) updateData.amount = dto.amount;
+    if (fundingChanged) {
+      updateData.amountFromRegister = funding.amountFromRegister;
+      updateData.fundingNote = funding.fundingNote ?? '';
+    }
     if (methodChanged) { updateData.paymentMethodId = method!.id; updateData.paymentMethodName = method!.name; }
 
     if (voucherChanged) updateData.voucherType = dto.voucherType;
     if (voucherSeriesChanged) updateData.voucherSeries = dto.voucherSeries;
     if (voucherNumberChanged) updateData.voucherNumber = dto.voucherNumber;
 
-    return this.cashRegisterRepository.updateOpenEntry(registerId, entryId, updateData);
+    return this.cashRegisterRepository.updateOpenEntry(registerId, entryId, updateData, canEditFunding ? (register.revision ?? 0) : undefined);
   }
 }

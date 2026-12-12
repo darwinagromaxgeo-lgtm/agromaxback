@@ -6,6 +6,10 @@ export interface CashRegisterEditHistory {
   editedAt: Date;
   previousPaymentMethodName?: string;
   newPaymentMethodName?: string;
+  previousAmountFromRegister?: number;
+  newAmountFromRegister?: number;
+  previousFundingNote?: string;
+  newFundingNote?: string;
 }
 
 export interface CashRegisterEntryEntity {
@@ -14,6 +18,8 @@ export interface CashRegisterEntryEntity {
   category: 'SALE' | 'CREDIT_PAYMENT' | 'PURCHASE' | 'ADJUSTMENT' | 'OTHER' | 'OPERATING_EXPENSE' | 'WITHDRAWAL' | 'CAPITAL_CONTRIBUTION';
   description: string;
   amount: number;
+  amountFromRegister?: number;
+  fundingNote?: string;
   paymentMethodId?: string;
   paymentMethodName?: string;
   createdAt?: Date;

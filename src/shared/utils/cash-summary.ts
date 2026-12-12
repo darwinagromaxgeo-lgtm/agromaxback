@@ -5,6 +5,11 @@ export interface CashSummaryEntry {
   category?: string;
   isDeleted?: boolean;
   paymentMethodName?: string;
+  amountFromRegister?: number;
+}
+
+export function registerExpense(entry: Pick<CashSummaryEntry, 'amount' | 'amountFromRegister'>) {
+  return entry.amountFromRegister ?? entry.amount;
 }
 
 export function entryPaymentMethod(entry: CashSummaryEntry): string {
@@ -19,7 +24,7 @@ export function cashMethodKey(name: string): string {
 /** Opening money belongs to the physical drawer; digital receipts never do. */
 export function summarizeCash(openingBalance: number, entries: CashSummaryEntry[]) {
   const methods = new Map<string, { key: string; name: string; income: number; expense: number; net: number; isCash: boolean }>();
-  let income = 0, expense = 0, unclassifiedCount = 0;
+  let income = 0, expense = 0, externalExpense = 0, unclassifiedCount = 0;
   const sources = { sales: 0, creditPayments: 0, otherIncome: 0 };
   for (const entry of entries.filter(e => !e.isDeleted)) {
     const cents = Math.round(entry.amount * 100);
@@ -30,13 +35,18 @@ export function summarizeCash(openingBalance: number, entries: CashSummaryEntry[
     if (entry.type === 'INCOME') {
       income += cents; method.income += cents;
       sources[entry.category === 'SALE' ? 'sales' : entry.category === 'CREDIT_PAYMENT' ? 'creditPayments' : 'otherIncome'] += cents;
-    } else { expense += cents; method.expense += cents; }
+    } else {
+      const registerCents = Math.round(registerExpense(entry) * 100);
+      expense += registerCents;
+      externalExpense += cents - registerCents;
+      method.expense += registerCents;
+    }
     methods.set(key, method);
   }
   const opening = Math.round(openingBalance * 100);
   const cash = methods.get('efectivo');
   return {
-    income: income / 100, expense: expense / 100,
+    income: income / 100, expense: expense / 100, externalExpense: externalExpense / 100,
     balance: (opening + income - expense) / 100,
     expectedCash: (opening + (cash?.income || 0) - (cash?.expense || 0)) / 100,
     unclassifiedCount,

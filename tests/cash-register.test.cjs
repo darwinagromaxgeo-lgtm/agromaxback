@@ -189,6 +189,44 @@ test('cash movements distinguish physical money, preserve their sources and clos
     assert.equal((await db.collection('product_lots').findOne({ _id: lotId })).currentQuantity, 7);
     assert.equal(await db.collection('stock_movements').countDocuments({ referenceId: new mongoose.Types.ObjectId(lotSale.id), referenceType: 'SaleCancellation' }), 1);
     assert.equal(await db.collection('billing_documents').countDocuments(), 0, 'Tests must not emit fiscal documents');
+
+    // External funding records the full expense while only the local portion reduces cash.
+    const fundingBranch = await request('POST', '/branches', { name: 'Sucursal sintética para egresos', code: 'TEST-FUNDING', companyIds: [id(8001)] });
+    const inFundingBranch = (method, route, body, expected) => request(method, route, body, expected, fundingBranch.id);
+    let fundingRegister = await inFundingBranch('POST', '/cash-registers/open', { openingBalance: 100 });
+    const fundingPath = `/cash-registers/${fundingRegister.id}`;
+    const expense = { type: 'EXPENSE', category: 'WITHDRAWAL', description: 'Depósito sintético', paymentMethodId: id(8006) };
+    const addExpense = (patch, expected) => inFundingBranch('POST', fundingPath + '/entries', { ...expense, ...patch }, expected);
+    await inFundingBranch('POST', fundingPath + '/entries', { type: 'INCOME', category: 'OTHER', description: 'Cobro digital', paymentMethodId: yape.id, amount: 500 });
+    await addExpense({ amount: 120, amountFromRegister: 120 }, 400);
+    await addExpense({ amount: 10, amountFromRegister: 11 }, 400);
+    await addExpense({ amount: 10, amountFromRegister: 0, fundingNote: '  ' }, 400);
+    await inFundingBranch('POST', fundingPath + '/entries', { ...expense, type: 'INCOME', category: 'OTHER', amount: 10, amountFromRegister: 0 }, 400);
+    fundingRegister = await addExpense({ amount: 250, amountFromRegister: 0, fundingNote: 'Caja anterior' });
+    assert.equal(fundingRegister.entries.at(-1).amountFromRegister, 0);
+    assert.equal(summarizeCash(100, fundingRegister.entries).expectedCash, 100);
+
+    fundingRegister = await addExpense({ amount: 140, amountFromRegister: 60, fundingNote: 'Caja anterior' });
+    const mixedEntry = fundingRegister.entries.at(-1);
+    const mixedPath = fundingPath + '/entries/' + mixedEntry.id;
+    let fundedSummary = summarizeCash(100, fundingRegister.entries);
+    assert.deepEqual([fundedSummary.expense, fundedSummary.externalExpense, fundedSummary.expectedCash], [60, 330, 40]);
+    await inFundingBranch('PATCH', mixedPath, { amount: 140, amountFromRegister: 110, reason: 'Corrección del origen', fundingNote: 'Fondo externo' }, 400);
+    fundingRegister = await inFundingBranch('PATCH', mixedPath, { amount: 140, amountFromRegister: 75, reason: 'Corrección del origen', fundingNote: 'Fondo externo' });
+    const edited = fundingRegister.entries.at(-1);
+    assert.deepEqual([edited.amount, edited.amountFromRegister, edited.fundingNote], [140, 75, 'Fondo externo']);
+    assert.deepEqual([edited.editHistory.at(-1).previousAmountFromRegister, edited.editHistory.at(-1).newAmountFromRegister], [60, 75]);
+
+    const attempts = await Promise.allSettled(Array.from({ length: 2 }, () => addExpense({ amount: 20, amountFromRegister: 20 })));
+    assert.equal(attempts.filter(result => result.status === 'fulfilled').length, 1);
+    assert.ok([400, 409].includes(attempts.find(result => result.status === 'rejected').reason.actual));
+    fundingRegister = await inFundingBranch('GET', fundingPath);
+    fundedSummary = summarizeCash(100, fundingRegister.entries);
+    assert.deepEqual([fundedSummary.expense, fundedSummary.externalExpense, fundedSummary.balance, fundedSummary.expectedCash], [95, 315, 505, 5]);
+    const fundingClose = await inFundingBranch('POST', fundingPath + '/close', { countedCash: 5, expectedRevision: fundingRegister.revision });
+    assert.equal(fundingClose.closingBalance, 505);
+    assert.equal(fundingClose.cashCount.difference, 0);
+    assert.deepEqual(await db.collection('cash_registers').findOne({ _id: stored._id }), stored);
   } finally {
     for (const child of processes.reverse()) {
       if (child.exitCode !== null) continue;
