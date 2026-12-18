@@ -50,10 +50,10 @@ export class LookupService {
         direccion: data.direccion,
         estado: data.estado,
         condicion: data.condicion,
-        ubigeo: /^\d{6}$/.test(String(data.ubigeo || '')) ? String(data.ubigeo) : undefined,
-        departamento: data.departamento || undefined,
-        provincia: data.provincia || undefined,
-        distrito: data.distrito || undefined,
+        ...(/^\d{6}$/.test(String(data.ubigeo || '')) ? { ubigeo: String(data.ubigeo) } : {}),
+        ...(data.departamento ? { departamento: data.departamento } : {}),
+        ...(data.provincia ? { provincia: data.provincia } : {}),
+        ...(data.distrito ? { distrito: data.distrito } : {}),
       };
     } catch (error) {
       const status = error.response?.status || HttpStatus.BAD_REQUEST;
