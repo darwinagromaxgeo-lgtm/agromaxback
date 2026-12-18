@@ -8,6 +8,7 @@ export interface BranchEntity {
   defaultCompanyId?: string;
   billingSeriesCode?: string;
   sunatEstablishmentCode?: string;
+  ubigeo?: string;
   isActive: boolean;
   isMain: boolean;
   createdAt?: Date;

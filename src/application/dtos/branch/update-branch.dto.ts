@@ -9,6 +9,7 @@ export class UpdateBranchDto {
   @IsOptional() @IsMongoId() defaultCompanyId?: string;
   @IsOptional() @IsString() @Matches(/^[1-9A-Z]$/) billingSeriesCode?: string;
   @IsOptional() @IsString() @Matches(/^\d{4}$/) sunatEstablishmentCode?: string;
+  @IsOptional() @IsString() @Matches(/^\d{6}$/, { message: 'El ubigeo tiene 6 dígitos' }) ubigeo?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsBoolean() isMain?: boolean;
 }

@@ -27,6 +27,9 @@ export class BranchDocument {
   @Prop({ type: String, match: /^\d{4}$/ })
   sunatEstablishmentCode?: string;
 
+  @Prop({ type: String, match: /^\d{6}$/ })
+  ubigeo?: string;
+
   @Prop({ default: true })
   isActive: boolean;
 

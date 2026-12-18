@@ -24,6 +24,7 @@ export class ManageBranchesUseCase {
       phone: dto.phone,
       billingSeriesCode: dto.billingSeriesCode,
       sunatEstablishmentCode: dto.sunatEstablishmentCode,
+      ubigeo: dto.ubigeo,
       companyIds: dto.companyIds,
       defaultCompanyId: dto.defaultCompanyId || dto.companyIds[0],
       isActive: true,

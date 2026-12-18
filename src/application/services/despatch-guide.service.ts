@@ -38,7 +38,7 @@ export class DespatchGuideService {
 
   async status(branch: BranchEntity) {
     const settings = this.settings(branch);
-    const base = { ready: false, simulation: settings.simulation, series: settings.series, issuerRuc: settings.issuerRuc, issuerName: '', arrivalAddress: branch.address || '', message: 'La emisión de guías de remisión todavía no está configurada.' };
+    const base = { ready: false, simulation: settings.simulation, series: settings.series, issuerRuc: settings.issuerRuc, issuerName: '', arrivalAddress: branch.address || '', arrivalUbigeo: branch.ubigeo || '', message: 'La emisión de guías de remisión todavía no está configurada.' };
     if (!settings.url || !settings.apiKey || !/^\d{11}$/.test(settings.issuerRuc)) return base;
     if (!/^T[A-Z0-9]{3}$/.test(settings.series)) return { ...base, message: 'Asigna un código de series a esta sucursal antes de emitir guías.' };
     if (!settings.simulation && !settings.production) return { ...base, message: 'Las guías de remisión se emiten solo con la facturación en producción habilitada.' };
