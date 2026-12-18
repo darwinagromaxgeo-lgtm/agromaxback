@@ -205,6 +205,7 @@ export class MongoCashRegisterRepository implements ICashRegisterRepository {
         voucherType: e.voucherType || (e.hasBoleta ? 'BOLETA' : 'NONE'),
         voucherSeries: e.voucherSeries,
         voucherNumber: e.voucherNumber,
+        clientName: e.clientName || undefined,
         isDeleted: e.isDeleted || false,
         deletedBy: e.deletedBy?.toString(),
         deletedAt: e.deletedAt,

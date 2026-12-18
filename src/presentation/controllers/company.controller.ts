@@ -28,6 +28,7 @@ export class CompanyController {
     private readonly updateBankAccounts: UpdateCompanyBankAccountsUseCase,
   ) {}
 
+  @Roles('ADMIN')
   @Post()
   @ApiOperation({ summary: 'Crear empresa', description: 'Registra una nueva empresa (RUC) en el sistema' })
   async create(@Body() dto: CreateCompanyDto) { return this.createCompany.execute(dto); }
@@ -44,11 +45,13 @@ export class CompanyController {
     return this.updateBankAccounts.execute(params.id, dto);
   }
 
+  @Roles('ADMIN')
   @Put(':id')
   @ApiOperation({ summary: 'Actualizar empresa', description: 'Modifica los datos de una empresa existente' })
   @ApiParam({ name: 'id', description: 'ID de la empresa' })
   async update(@Param('id') id: string, @Body() dto: UpdateCompanyDto) { return this.updateCompany.execute(id, dto); }
 
+  @Roles('ADMIN')
   @Delete(':id')
   @ApiOperation({ summary: 'Desactivar empresa' })
   @ApiParam({ name: 'id', description: 'ID de la empresa' })

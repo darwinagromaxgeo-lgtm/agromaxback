@@ -81,6 +81,10 @@ test('cash movements distinguish physical money, preserve their sources and clos
     assert.deepEqual([summary.income, summary.expense, summary.balance, summary.expectedCash], [183.1, 30.05, 253.05, 163.05]);
     assert.deepEqual(summary.sources, { sales: 118, creditPayments: 10, otherIncome: 55.1 });
     assert.equal(register.entries.filter(e => e.referenceId === sale.id).length, 2);
+    for (const saleEntry of register.entries.filter(e => e.referenceId === sale.id)) {
+      assert.equal(saleEntry.clientName, 'CLIENTE SINTÉTICO CAJA');
+      assert.match(`${saleEntry.voucherSeries}-${saleEntry.voucherNumber}`, /^NV[A-Z0-9]{2}-\d{8}$/);
+    }
     assert.ok(register.entries.every(e => e.paymentMethodId && e.paymentMethodName));
     assert.equal(register.entries.find(e => e.category === 'CREDIT_PAYMENT').paymentMethodName, 'Yape');
     const manual = register.entries.find(e => e.category === 'OPERATING_EXPENSE');

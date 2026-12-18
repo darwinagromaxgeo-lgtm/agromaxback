@@ -1,4 +1,5 @@
 import { Injectable, Inject } from '@nestjs/common';
+import { dashboardRange } from './dashboard-range';
 import { ISaleRepository, SALE_REPOSITORY } from '../../../domain/repositories/sale.repository';
 
 @Injectable()
@@ -12,17 +13,10 @@ export class GetSalesChartUseCase {
   }
 
   async execute(startDate?: Date, endDate?: Date) {
-    const now = this.toPeruDate(new Date());
-
-    const end = endDate ? this.toPeruDate(endDate) : now;
-    const start = startDate ? this.toPeruDate(startDate) : (() => {
-      const d = new Date(now);
-      d.setDate(d.getDate() - 29);
-      return d;
-    })();
+    const { start, end, query } = dashboardRange(startDate, endDate);
 
     const { data: sales } = await this.saleRepository.findAll(
-      { startDate: start, endDate: end },
+      query,
       1,
       2000,
     );

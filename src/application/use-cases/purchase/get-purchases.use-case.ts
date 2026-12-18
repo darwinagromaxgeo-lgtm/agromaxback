@@ -11,6 +11,9 @@ export class GetPurchasesUseCase {
       companyId: filter.companyId,
       startDate: filter.startDate ? new Date(filter.startDate + 'T00:00:00.000-05:00') : undefined,
       endDate: filter.endDate ? new Date(filter.endDate + 'T23:59:59.999-05:00') : undefined,
+      // issueDate se guarda como fecha sin hora (medianoche UTC): se compara con límites UTC del mismo día.
+      issueStartDate: filter.startDate ? new Date(filter.startDate + 'T00:00:00.000Z') : undefined,
+      issueEndDate: filter.endDate ? new Date(filter.endDate + 'T23:59:59.999Z') : undefined,
     }, filter.page, filter.limit);
   }
 }

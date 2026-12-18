@@ -1,3 +1,4 @@
+import { WarehouseDenied } from '../../common/decorators/warehouse-access.decorator';
 import { AccountingRead } from '../../common/decorators/accounting-access.decorator';
 import { Controller, Get, Post, Patch, Body, Param, Query, UploadedFile, UseInterceptors, BadRequestException, Inject } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -18,6 +19,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 @ApiTags('Payment Agreements')
 @ApiBearerAuth('JWT')
 @AccountingRead()
+@WarehouseDenied()
 @Controller('payment-agreements')
 export class PaymentAgreementController {
   constructor(

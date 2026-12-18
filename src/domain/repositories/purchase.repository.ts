@@ -2,7 +2,7 @@ import { PurchaseEntity, PurchaseItemEntity, ReceptionEntity } from '../entities
 
 export interface IPurchaseRepository {
   create(purchase: PurchaseEntity): Promise<PurchaseEntity>;
-  findAll(filter?: { branchId?: string; companyId?: string; startDate?: Date; endDate?: Date }, page?: number, limit?: number): Promise<{ data: PurchaseEntity[]; total: number }>;
+  findAll(filter?: { branchId?: string; companyId?: string; startDate?: Date; endDate?: Date; issueStartDate?: Date; issueEndDate?: Date }, page?: number, limit?: number): Promise<{ data: PurchaseEntity[]; total: number }>;
   findById(id: string, branchId?: string): Promise<PurchaseEntity | null>;
   registerReception(id: string, reception: ReceptionEntity, branchId?: string): Promise<PurchaseEntity | null>;
   updateRemisionGuia(id: string, data: { serie: string; correlativo: string; fecha: Date }, branchId?: string): Promise<PurchaseEntity | null>;

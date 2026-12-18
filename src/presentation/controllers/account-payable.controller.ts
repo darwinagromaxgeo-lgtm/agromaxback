@@ -1,3 +1,4 @@
+import { WarehouseDenied } from '../../common/decorators/warehouse-access.decorator';
 import { AccountingRead } from '../../common/decorators/accounting-access.decorator';
 import { Controller, Get, Post, Body, Param, Query, UploadedFile, UseInterceptors, BadRequestException, Inject } from '@nestjs/common';
 import { BranchScoped } from '../../common/decorators/branch-scoped.decorator';
@@ -17,6 +18,7 @@ import { IAccountPayableRepository, ACCOUNT_PAYABLE_REPOSITORY } from '../../dom
 @ApiTags('Accounts Payable')
 @ApiBearerAuth('JWT')
 @AccountingRead()
+@WarehouseDenied()
 @Controller('accounts-payable')
 @BranchScoped()
 export class AccountPayableController {

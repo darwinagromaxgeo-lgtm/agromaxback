@@ -7,7 +7,7 @@ import { GetClientsUseCase } from '../../application/use-cases/client/get-client
 import { UpdateClientUseCase } from '../../application/use-cases/client/update-client.use-case';
 import { CreateClientDto } from '../../application/dtos/client/create-client.dto';
 import { UpdateClientDto } from '../../application/dtos/client/update-client.dto';
-import { PaginationDto } from '../../application/dtos/common/pagination.dto';
+import { ListClientsDto } from '../../application/dtos/client/list-clients.dto';
 import { BranchScoped } from '../../common/decorators/branch-scoped.decorator';
 import { CurrentBranch } from '../../common/decorators/current-branch.decorator';
 
@@ -35,7 +35,12 @@ export class ClientController {
 
   @Get()
   @ApiOperation({ summary: 'Listar clientes', description: 'Obtiene lista paginada de clientes' })
-  async findAll(@Query() filter: PaginationDto) { return this.getClients.execute(filter); }
+  async findAll(@Query() filter: ListClientsDto) { return this.getClients.execute(filter); }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Obtener cliente', description: 'Devuelve un cliente de la sucursal activa, aunque esté inactivo' })
+  @ApiParam({ name: 'id', description: 'ID del cliente' })
+  async findOne(@Param('id') id: string) { return this.getClients.findById(id); }
 
   @Put(':id')
   @ApiOperation({ summary: 'Actualizar cliente', description: 'Modifica los datos de un cliente existente' })

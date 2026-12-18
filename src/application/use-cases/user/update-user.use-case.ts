@@ -8,7 +8,7 @@ export class UpdateUserUseCase {
     @Inject(USER_REPOSITORY) private readonly userRepository: IUserRepository,
   ) {}
 
-  async execute(id: string, dto: UpdateUserDto) {
+  async execute(id: string, dto: UpdateUserDto, requestingUserId?: string) {
     const user = await this.userRepository.findById(id);
     if (!user) throw new NotFoundException('Usuario no encontrado');
 
@@ -23,6 +23,11 @@ export class UpdateUserUseCase {
     }
 
     const role = dto.role || user.role;
+    if (user.role === 'ADMIN' && role !== 'ADMIN') {
+      if (requestingUserId && requestingUserId === id) throw new BadRequestException('No puede quitarse a sí mismo el rol de administrador');
+      const { total } = await this.userRepository.findAll({ role: 'ADMIN', isActive: true }, 1, 1);
+      if (user.isActive && total <= 1) throw new BadRequestException('Debe existir al menos un administrador activo');
+    }
     const branchAssignments = role === 'ADMIN' ? [] : (dto.branchAssignments ?? user.branchAssignments ?? []);
     if (role !== 'ADMIN' && !branchAssignments.length) throw new BadRequestException('Asigna al menos una sucursal al usuario');
     const canTransferStock = role === 'VENDEDOR' && (dto.canTransferStock ?? user.canTransferStock) === true;

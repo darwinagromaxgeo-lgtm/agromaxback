@@ -1,3 +1,4 @@
+import { WarehouseDenied } from '../../common/decorators/warehouse-access.decorator';
 import { AccountingRead } from '../../common/decorators/accounting-access.decorator';
 import { SellerAccess } from '../../common/decorators/seller-access.decorator';
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Inject, BadRequestException, ForbiddenException } from '@nestjs/common';
@@ -25,6 +26,7 @@ import { getTodayDateString } from '../../shared/utils/date.util';
 @ApiTags('Cash Register')
 @ApiBearerAuth('JWT')
 @AccountingRead()
+@WarehouseDenied()
 @Controller('cash-registers')
 @BranchScoped()
 export class CashRegisterController {

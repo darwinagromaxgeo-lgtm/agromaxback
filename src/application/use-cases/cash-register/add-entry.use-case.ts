@@ -2,7 +2,7 @@ import { Injectable, Inject, BadRequestException } from '@nestjs/common';
 import { ICashRegisterRepository, CASH_REGISTER_REPOSITORY } from '../../../domain/repositories/cash-register.repository';
 import { AddEntryDto } from '../../dtos/cash-register/add-entry.dto';
 import { IPaymentMethodRepository, PAYMENT_METHOD_REPOSITORY } from '../../../domain/repositories/payment-method.repository';
-import { cashMethodKey } from '../../../shared/utils/cash-summary';
+import { isCashPaymentMethod } from '../../../shared/utils/cash-summary';
 import { assertAvailableCash, resolveExpenseFunding } from './expense-funding';
 
 @Injectable()
@@ -12,7 +12,8 @@ export class AddEntryUseCase {
     @Inject(PAYMENT_METHOD_REPOSITORY) private readonly paymentMethods: IPaymentMethodRepository,
   ) {}
 
-  async execute(registerId: string, dto: AddEntryDto, userId?: string) {
+  /** `linked` carries data copied from the source operation (never from a manual request). */
+  async execute(registerId: string, dto: AddEntryDto, userId?: string, linked: { clientName?: string } = {}) {
     const register = await this.cashRegisterRepository.findById(registerId);
     if (!register) throw new BadRequestException('Caja registradora no encontrada');
     if (register.status === 'CLOSED') throw new BadRequestException('La caja está cerrada');
@@ -26,7 +27,7 @@ export class AddEntryUseCase {
       throw new BadRequestException('El origen de fondos se indica para egresos');
     }
     const funding = resolveExpenseFunding(dto.amount, dto.amountFromRegister ?? undefined, dto.fundingNote);
-    const usesCash = dto.type === 'EXPENSE' && cashMethodKey(method.name) === 'efectivo';
+    const usesCash = dto.type === 'EXPENSE' && isCashPaymentMethod(method);
     if (usesCash) assertAvailableCash(register, funding.amountFromRegister ?? dto.amount);
 
     return this.cashRegisterRepository.addEntry(registerId, {
@@ -42,6 +43,7 @@ export class AddEntryUseCase {
       voucherType: dto.voucherType || 'NONE',
       voucherSeries: dto.voucherSeries || undefined,
       voucherNumber: dto.voucherNumber || undefined,
+      clientName: linked.clientName?.trim() || undefined,
       remisionGuia: dto.remisionGuia
         ? { serie: dto.remisionGuia.serie, correlativo: dto.remisionGuia.correlativo, fecha: new Date(dto.remisionGuia.fecha) }
         : undefined,

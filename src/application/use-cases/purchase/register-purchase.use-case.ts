@@ -82,6 +82,18 @@ export class RegisterPurchaseUseCase {
     if (invoiceTotal === 0 && paymentType !== 'CONTADO') {
       throw new BadRequestException('Una compra con total cero no genera cuotas ni cuenta por pagar');
     }
+    if (paymentType === 'CREDITO' && dto.paymentScheduleType === 'INSTALLMENTS') {
+      const installments = dto.installments || [];
+      if (installments.length === 0) {
+        throw new BadRequestException('Agrega al menos una cuota para la compra a crédito');
+      }
+      const installmentsTotal = Math.round(installments.reduce((sum, i) => sum + (i.amount || 0), 0) * 100) / 100;
+      if (Math.abs(installmentsTotal - (invoiceTotal ?? 0)) > 0.01) {
+        throw new BadRequestException(
+          `La suma de las cuotas (${installmentsTotal.toFixed(2)}) debe ser igual al total de la compra (${(invoiceTotal ?? 0).toFixed(2)})`,
+        );
+      }
+    }
     const normalizedItems = items.map((i: any) => ({
       ...i,
       markupPercent: i.markupPercent ?? 20,

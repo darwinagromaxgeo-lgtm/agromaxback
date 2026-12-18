@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { IAccountPayableRepository } from '../../../../domain/repositories/account-payable.repository';
+import { IAccountPayableRepository, AccountPayableSummary } from '../../../../domain/repositories/account-payable.repository';
+import { pendingInCurrencyExpression } from '../../../../application/use-cases/account-payable/ap-amounts';
 import { AccountPayableEntity } from '../../../../domain/entities/account-payable.entity';
 import { AccountPayableDocument, AccountPayableDoc } from '../schemas/account-payable.schema';
 import { getNowInTimezone } from '../../../../shared/utils/date.util';
@@ -131,30 +132,37 @@ export class MongoAccountPayableRepository implements IAccountPayableRepository 
     return docs.map(d => this.toEntity(d));
   }
 
-  async getSummary(): Promise<{ totalPending: number; totalOverdue: number; count: number }> {
+  async getSummary(): Promise<AccountPayableSummary> {
     const now = getNowInTimezone();
-    const [pendingResult, overdueResult] = await Promise.all([
-      this.model.aggregate([
-        { $match: { status: { $in: ['PENDING', 'PARTIAL'] } } },
-        { $group: { _id: null, totalPending: { $sum: '$pendingAmount' }, count: { $sum: 1 } } },
-      ]).exec(),
-      this.model.aggregate([
-        {
-          $match: {
-            status: { $in: ['PENDING', 'PARTIAL'] },
-            $or: [
-              { paymentScheduleType: 'SINGLE_DATE', dueDate: { $lt: now } },
-              { paymentScheduleType: 'INSTALLMENTS', installments: { $elemMatch: { status: 'PENDING', dueDate: { $lt: now } } } },
-            ],
-          },
-        },
-        { $group: { _id: null, totalOverdue: { $sum: '$pendingAmount' } } },
-      ]).exec(),
-    ]);
+    const open = { status: { $in: ['PENDING', 'PARTIAL'] } };
+    const overdueMatch = {
+      ...open,
+      $or: [
+        { paymentScheduleType: 'SINGLE_DATE', dueDate: { $lt: now } },
+        { paymentScheduleType: 'INSTALLMENTS', installments: { $elemMatch: { status: 'PENDING', dueDate: { $lt: now } } } },
+      ],
+    };
+    const byCurrency = (match: object) => this.model.aggregate([
+      { $match: match },
+      { $group: { _id: { $ifNull: ['$currency', 'PEN'] }, total: { $sum: pendingInCurrencyExpression }, count: { $sum: 1 } } },
+    ]).exec();
+    const [pending, overdue] = await Promise.all([byCurrency(open), byCurrency(overdueMatch)]);
+    const pick = (rows: any[], currency: 'PEN' | 'USD') => rows.find(row => row._id === currency);
+    const currencies = (['PEN', 'USD'] as const).reduce((result, currency) => ({
+      ...result,
+      [currency]: {
+        pending: Math.round((pick(pending, currency)?.total || 0) * 100) / 100,
+        overdue: Math.round((pick(overdue, currency)?.total || 0) * 100) / 100,
+        count: pick(pending, currency)?.count || 0,
+        overdueCount: pick(overdue, currency)?.count || 0,
+      },
+    }), {} as AccountPayableSummary['byCurrency']);
     return {
-      totalPending: pendingResult[0]?.totalPending || 0,
-      totalOverdue: overdueResult[0]?.totalOverdue || 0,
-      count: pendingResult[0]?.count || 0,
+      // Soles only: dollar debts are never added to soles.
+      totalPending: currencies.PEN.pending,
+      totalOverdue: currencies.PEN.overdue,
+      count: currencies.PEN.count + currencies.USD.count,
+      byCurrency: currencies,
     };
   }
 

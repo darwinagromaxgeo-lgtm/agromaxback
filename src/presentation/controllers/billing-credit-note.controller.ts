@@ -1,3 +1,4 @@
+import { WarehouseDenied } from '../../common/decorators/warehouse-access.decorator';
 import { AccountingRead } from '../../common/decorators/accounting-access.decorator';
 import { Body, Controller, Get, Param, Post, Query, Res, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -14,6 +15,7 @@ import { DiscardBillingDraftDto } from '../../application/dtos/billing/discard-b
 
 @ApiTags('Credit notes') @ApiBearerAuth('JWT') @BranchScoped() @Roles('ADMIN','VENDEDOR','CONTABILIDAD')
 @AccountingRead()
+@WarehouseDenied()
 @Controller('billing/credit-notes')
 export class BillingCreditNoteController {
   constructor(private readonly notes:BillingCreditNoteService) {}

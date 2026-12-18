@@ -68,6 +68,8 @@ export class CashRegisterEntrySubdoc {
   @Prop()
   voucherNumber: string;
 
+  @Prop() clientName?: string;
+
   @Prop({ default: false })
   isDeleted: boolean;
 

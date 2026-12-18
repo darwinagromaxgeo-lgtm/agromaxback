@@ -2,6 +2,7 @@ import { Injectable, Inject, BadRequestException } from '@nestjs/common';
 import { IQuoteRepository, QUOTE_REPOSITORY } from '../../../domain/repositories/quote.repository';
 import { CreateQuoteDto } from '../../dtos/quote/create-quote.dto';
 import { getNowInTimezone } from '../../../shared/utils/date.util';
+import { resolveQuoteValidUntil } from './quote-validity';
 import { CLIENT_REPOSITORY, IClientRepository } from '../../../domain/repositories/client.repository';
 
 @Injectable()
@@ -20,7 +21,7 @@ export class CreateQuoteUseCase {
       }
     }
     const issueDate = dto.issueDate ? new Date(dto.issueDate) : getNowInTimezone();
-    const validUntil = dto.validUntil ? new Date(dto.validUntil) : new Date(issueDate.getTime() + 15 * 24 * 60 * 60 * 1000);
+    const validUntil = resolveQuoteValidUntil(dto.validUntil);
 
     const items = dto.items.map(i => ({
       productId: i.productId,

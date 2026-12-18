@@ -6,6 +6,8 @@ import { IProductRepository, PRODUCT_REPOSITORY } from '../../../domain/reposito
 import { ICreditAccountRepository, CREDIT_ACCOUNT_REPOSITORY } from '../../../domain/repositories/credit-account.repository';
 import { IProductLotRepository, PRODUCT_LOT_REPOSITORY } from '../../../domain/repositories/product-lot.repository';
 
+import { apPendingInCurrency } from '../account-payable/ap-amounts';
+
 @Injectable()
 export class GetFinancialOverviewUseCase {
   constructor(
@@ -38,7 +40,8 @@ export class GetFinancialOverviewUseCase {
     let apUsd = 0;
     for (const ap of allAps) {
       if (ap.status === 'PAID') continue;
-      if ((ap as any).currency === 'USD') apUsd += ap.pendingAmount;
+      // Never add dollars to soles; older USD records may hold a PEN remainder, so derive the USD balance.
+      if (ap.currency === 'USD') apUsd += apPendingInCurrency(ap);
       else apPen += ap.pendingAmount;
     }
 

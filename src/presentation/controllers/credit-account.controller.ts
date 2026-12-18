@@ -1,3 +1,4 @@
+import { WarehouseDenied } from '../../common/decorators/warehouse-access.decorator';
 import { AccountingRead } from '../../common/decorators/accounting-access.decorator';
 import { SellerAccess } from '../../common/decorators/seller-access.decorator';
 import { InjectConnection } from '@nestjs/mongoose';
@@ -16,6 +17,7 @@ import { RegisterPaymentDto } from '../../application/dtos/credit-account/regist
 import { RegisterBatchPaymentDto } from '../../application/dtos/credit-account/register-batch-payment.dto';
 import { EditCreditDto } from '../../application/dtos/credit-account/edit-credit.dto';
 import { FilterCreditDto } from '../../application/dtos/credit-account/filter-credit.dto';
+import { DeleteCreditDto } from '../../application/dtos/credit-account/delete-credit.dto';
 import { IsString, IsNumber, Min } from 'class-validator';
 
 class AddSaleDto {
@@ -28,6 +30,7 @@ import { ICreditAccountRepository, CREDIT_ACCOUNT_REPOSITORY } from '../../domai
 @ApiTags('Credits')
 @ApiBearerAuth('JWT')
 @AccountingRead()
+@WarehouseDenied()
 @Controller('credits')
 @BranchScoped()
 export class CreditAccountController {
@@ -92,7 +95,7 @@ export class CreditAccountController {
   async addSale(@Param('id') id: string, @Body() dto: AddSaleDto) { return this.addSaleToCreditUseCase.execute(id, dto.saleId, dto.amount); }
 
   @Delete(':id')
-  @ApiOperation({ summary: 'Eliminar credito', description: 'Elimina permanentemente un credito' })
+  @ApiOperation({ summary: 'Anular crédito y sus ventas', description: 'Anula las ventas de la cuenta, devuelve el stock, retira sus abonos de caja y elimina la cuenta. Requiere un motivo.' })
   @ApiParam({ name: 'id', description: 'ID del credito' })
-  async remove(@Param('id') id: string, @CurrentUser('id') userId: string) { return this.deleteCreditUseCase.execute(id, userId); }
+  async remove(@Param('id') id: string, @Body() dto: DeleteCreditDto, @CurrentUser('id') userId: string) { return this.deleteCreditUseCase.execute(id, userId, dto.reason); }
 }

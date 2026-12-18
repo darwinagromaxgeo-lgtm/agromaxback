@@ -17,6 +17,8 @@ export class DeleteEntryUseCase {
     const entry = register.entries.find(e => e.id === entryId);
     if (!entry) throw new BadRequestException('Movimiento no encontrado');
     if (entry.isDeleted) throw new BadRequestException('El movimiento ya fue eliminado');
+    const reason = dto.reason?.trim() || '';
+    if (reason.length < 5) throw new BadRequestException('Explica el motivo de la anulación (mínimo 5 caracteres)');
     if (entry.referenceType === 'Sale' && entry.referenceId && await this.billingDocuments.hasSubmittedSale(entry.referenceId)) {
       throw new BadRequestException('La venta vinculada tiene un comprobante fiscal enviado. Revisa su situación antes de anular el movimiento');
     }
@@ -24,7 +26,7 @@ export class DeleteEntryUseCase {
       throw new BadRequestException('Este cobro está vinculado a una venta o abono. Revisa la operación desde Ventas o Créditos para mantener sus saldos consistentes');
     }
     return this.cashRegisterRepository.updateOpenEntry(registerId, entryId, {
-      isDeleted: true, deletedBy: userId, deletedAt: new Date(), deleteReason: dto.reason,
+      isDeleted: true, deletedBy: userId, deletedAt: new Date(), deleteReason: reason,
     });
   }
 }

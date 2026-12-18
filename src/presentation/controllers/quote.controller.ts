@@ -1,3 +1,4 @@
+import { WarehouseDenied } from '../../common/decorators/warehouse-access.decorator';
 import { SellerAccess } from '../../common/decorators/seller-access.decorator';
 import { Controller, Get, Post, Patch, Body, Param, Query, Req } from '@nestjs/common';
 import { BranchScoped } from '../../common/decorators/branch-scoped.decorator';
@@ -13,6 +14,7 @@ import { CurrentBranch } from '../../common/decorators/current-branch.decorator'
 
 @ApiTags('Quotes')
 @ApiBearerAuth('JWT')
+@WarehouseDenied()
 @Controller('quotes')
 @BranchScoped()
 @SellerAccess()

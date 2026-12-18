@@ -76,7 +76,7 @@ export class MongoPurchaseRepository implements IPurchaseRepository {
   }
 
   async findAll(
-    filter?: { companyId?: string; startDate?: Date; endDate?: Date },
+    filter?: { companyId?: string; startDate?: Date; endDate?: Date; issueStartDate?: Date; issueEndDate?: Date },
     page = 1, limit = 20,
   ): Promise<{ data: PurchaseEntity[]; total: number }> {
     const query: any = {};
@@ -85,8 +85,13 @@ export class MongoPurchaseRepository implements IPurchaseRepository {
       const dateRange: any = {};
       if (filter.startDate) dateRange.$gte = filter.startDate;
       if (filter.endDate) dateRange.$lte = filter.endDate;
+      const issueRange: any = {};
+      const issueStart = filter.issueStartDate ?? filter.startDate;
+      const issueEnd = filter.issueEndDate ?? filter.endDate;
+      if (issueStart) issueRange.$gte = issueStart;
+      if (issueEnd) issueRange.$lte = issueEnd;
       query.$or = [
-        { issueDate: dateRange },
+        { issueDate: issueRange },
         { issueDate: { $exists: false }, date: dateRange },
         { issueDate: null, date: dateRange },
       ];

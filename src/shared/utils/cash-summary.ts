@@ -16,9 +16,29 @@ export function entryPaymentMethod(entry: CashSummaryEntry): string {
   return entry.paymentMethodName?.trim() || entry.description.match(/\[([^\]]+)\]\s*$/)?.[1]?.trim() || '';
 }
 
+function normalizeMethodName(name: string): string {
+  return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/**
+ * Physical soles in the drawer: "Efectivo", "Efectivo MVP", "Efectivo caja 1", "Cash"…
+ * Foreign-currency cash ("Efectivo dólares", "Cash USD") is not counted in the soles drawer.
+ */
+export function isCashMethodName(name: string): boolean {
+  const normalized = normalizeMethodName(name);
+  return /^(efectivo|cash)(\b|$)/.test(normalized) && !/(dolar|usd|us\$|\$)/.test(normalized);
+}
+
+/** An explicit flag on the payment method (isCash or kind) wins over the name. */
+export function isCashPaymentMethod(method: { name?: string; isCash?: boolean; kind?: string } | null | undefined): boolean {
+  if (!method) return false;
+  if (typeof method.isCash === 'boolean') return method.isCash;
+  if (method.kind) return method.kind.toUpperCase() === 'CASH';
+  return isCashMethodName(method.name ?? '');
+}
+
 export function cashMethodKey(name: string): string {
-  const normalized = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
-  return ['efectivo', 'cash'].includes(normalized) ? 'efectivo' : normalized;
+  return isCashMethodName(name) ? 'efectivo' : normalizeMethodName(name);
 }
 
 /** Opening money belongs to the physical drawer; digital receipts never do. */

@@ -1,3 +1,4 @@
+import { expiredValidityQuery } from '../../../../application/use-cases/quote/quote-validity';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -49,12 +50,18 @@ export class MongoQuoteRepository implements IQuoteRepository {
   }
 
   async findAll(
-    filter?: { branchId?: string; status?: QuoteStatus; clientId?: string; startDate?: Date; endDate?: Date },
+    filter?: { branchId?: string; status?: QuoteStatus; clientId?: string; startDate?: Date; endDate?: Date; expiry?: 'EXPIRED' | 'ACTIVE' },
     page = 1, limit = 20,
   ): Promise<{ data: QuoteEntity[]; total: number }> {
     const query: any = {};
     if (filter?.branchId) query.branch = new Types.ObjectId(filter.branchId);
     if (filter?.status) query.status = filter.status;
+    // Expiry is derived from the validity date: stored quotes stay PENDING.
+    if (filter?.expiry) {
+      const expired = expiredValidityQuery();
+      query.status = 'PENDING';
+      query.$and = [filter.expiry === 'EXPIRED' ? expired : { $nor: expired.$or }];
+    }
     if (filter?.clientId) query.client = new Types.ObjectId(filter.clientId);
     if (filter?.startDate || filter?.endDate) {
       query.issueDate = {};

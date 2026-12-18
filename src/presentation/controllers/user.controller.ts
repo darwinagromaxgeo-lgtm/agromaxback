@@ -54,8 +54,8 @@ export class UserController {
   @Put(':id')
   @ApiOperation({ summary: 'Actualizar usuario', description: 'Modifica nombre y/o rol de un usuario' })
   @ApiParam({ name: 'id', description: 'ID del usuario' })
-  async update(@Param('id') id: string, @Body() dto: UpdateUserDto) {
-    return this.updateUser.execute(id, dto);
+  async update(@Param('id') id: string, @Body() dto: UpdateUserDto, @CurrentUser('id') requestingUserId: string) {
+    return this.updateUser.execute(id, dto, requestingUserId);
   }
 
   @AccountingOwnPassword()

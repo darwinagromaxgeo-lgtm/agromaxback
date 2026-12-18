@@ -21,13 +21,15 @@ export class DeleteCreditUseCase {
     @Inject(BILLING_DOCUMENT_REPOSITORY) private readonly billingDocuments: IBillingDocumentRepository,
   ) {}
 
-  async execute(id: string, userId?: string) {
+  async execute(id: string, userId?: string, reason?: string) {
     const credit = await this.creditRepository.findById(id);
     if (!credit) throw new BadRequestException('Crédito no encontrado');
     if (credit.status === 'CANCELLED') throw new BadRequestException('El crédito anulado se conserva como historial');
     for (const saleId of credit.saleIds || []) {
       if (await this.billingDocuments.hasSubmittedSale(saleId)) throw new BadRequestException('Una venta de la cuenta tiene un comprobante fiscal enviado. Resuelve su situación antes de eliminar el crédito');
     }
+    const motive = reason?.trim();
+    if (!motive || motive.length < 5) throw new BadRequestException('Indica el motivo de la anulación (mínimo 5 caracteres)');
 
     // 1. Anular todas las ventas asociadas (devolver stock)
     for (const saleId of credit.saleIds || []) {
@@ -61,7 +63,7 @@ export class DeleteCreditUseCase {
         isCancelled: true,
         cancelledBy: userId,
         cancelledAt: new Date(),
-        cancelReason: 'Crédito eliminado',
+        cancelReason: `Crédito anulado: ${motive}`,
       });
     }
 
@@ -72,18 +74,30 @@ export class DeleteCreditUseCase {
         .filter(Boolean) as string[];
 
       if (cashEntryIds.length > 0) {
-        const allRegisters = await this.cashRegisterRepository.findAll({}, 1, 100);
-        for (const register of allRegisters.data) {
-          for (const entry of register.entries) {
-            if (cashEntryIds.includes(entry.id!) && !entry.isDeleted) {
-              await this.cashRegisterRepository.updateEntry(register.id!, entry.id!, {
+        // Search every register since the first payment, page by page: a fixed
+        // page could miss older registers and leave their income in the cash.
+        const pending = new Set(cashEntryIds);
+        const firstPayment = Math.min(...credit.payments.map(p => new Date(p.paymentDate).getTime()).filter(Number.isFinite));
+        const startDate = Number.isFinite(firstPayment)
+          ? new Date(firstPayment - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+          : undefined;
+        const pageSize = 100;
+        for (let page = 1; pending.size > 0; page++) {
+          const { data: registers, total } = await this.cashRegisterRepository.findAll(startDate ? { startDate } : {}, page, pageSize);
+          for (const register of registers) {
+            for (const entry of register.entries) {
+              if (!entry.id || !pending.has(entry.id)) continue;
+              pending.delete(entry.id);
+              if (entry.isDeleted) continue;
+              await this.cashRegisterRepository.updateEntry(register.id!, entry.id, {
                 isDeleted: true,
                 deletedBy: userId,
                 deletedAt: new Date(),
-                deleteReason: 'Eliminación de crédito',
+                deleteReason: `Anulación de crédito: ${motive}`,
               });
             }
           }
+          if (page * pageSize >= total || registers.length === 0) break;
         }
       }
     }

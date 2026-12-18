@@ -68,11 +68,13 @@ export class CreateSaleUseCase {
       throw new BadRequestException('Se requiere al menos un método de pago para ventas inmediatas');
     }
 
+    let clientName: string | undefined;
     if (dto.clientId) {
       const client = await this.clientRepository.findById(dto.clientId);
       if (!client || client.branchId !== branchId || !client.isActive) {
         throw new BadRequestException('El cliente no pertenece a la sucursal activa');
       }
+      clientName = client.name;
     }
 
     if (dto.creditAccountId) {
@@ -227,6 +229,11 @@ export class CreateSaleUseCase {
     if (!isCredit) {
       const description = productNames.join(', ');
       const register = await this.openCashRegister.execute({}, userId);
+      // A sale note already has its number; electronic receipts are numbered later by billing.
+      const voucherType = dto.voucherType || 'NONE';
+      const noteVoucher = voucherType === 'NONE' && sale.noteSeries && sale.noteNumber
+        ? { voucherSeries: sale.noteSeries, voucherNumber: String(sale.noteNumber).padStart(8, '0') }
+        : {};
 
       for (const payment of paymentsData) {
         await this.addCashEntry.execute(register.id!, {
@@ -237,8 +244,9 @@ export class CreateSaleUseCase {
           paymentMethodId: payment.paymentMethodId,
           referenceId: sale.id,
           referenceType: 'Sale',
-          voucherType: dto.voucherType || 'NONE',
-        }, userId);
+          voucherType,
+          ...noteVoucher,
+        }, userId, { clientName });
       }
     }
 

@@ -1,6 +1,7 @@
 import { Injectable, Inject, BadRequestException } from '@nestjs/common';
 import { IAccountPayableRepository, ACCOUNT_PAYABLE_REPOSITORY } from '../../../domain/repositories/account-payable.repository';
 import { RegisterAPPaymentDto } from '../../dtos/account-payable/register-ap-payment.dto';
+import { apStoredRate } from './ap-amounts';
 
 @Injectable()
 export class RegisterAPPaymentUseCase {
@@ -33,8 +34,11 @@ export class RegisterAPPaymentUseCase {
 
     const newPaidAmount = Math.round((ap.paidAmount + dto.amount) * 100) / 100;
     const isFullPayment = dto.isFullPayment === true;
-    const newPendingAmount = isFullPayment ? 0 : Math.max(0, Math.round((totalInPen - newPaidAmount) * 100) / 100);
-    const newStatus = (isFullPayment || newPendingAmount <= 0.01) ? 'PAID' : 'PARTIAL';
+    const pendingInPen = Math.max(0, Math.round((totalInPen - newPaidAmount) * 100) / 100);
+    // pendingAmount stays in the debt's own currency: a USD debt keeps a USD balance.
+    const storedRate = apStoredRate(ap);
+    const newPendingAmount = isFullPayment ? 0 : storedRate ? Math.round((pendingInPen / storedRate) * 100) / 100 : pendingInPen;
+    const newStatus = (isFullPayment || pendingInPen <= 0.01) ? 'PAID' : 'PARTIAL';
 
     // Update installment status — for USD accounts convert installment amounts to PEN
     let updatedInstallments = ap.installments;

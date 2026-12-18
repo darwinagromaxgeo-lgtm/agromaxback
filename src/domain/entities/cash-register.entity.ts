@@ -28,6 +28,8 @@ export interface CashRegisterEntryEntity {
   voucherType: string;
   voucherSeries?: string;
   voucherNumber?: string;
+  /** Client of the linked sale, copied when the sale is registered. */
+  clientName?: string;
   isDeleted: boolean;
   deletedBy?: string;
   deletedAt?: Date;

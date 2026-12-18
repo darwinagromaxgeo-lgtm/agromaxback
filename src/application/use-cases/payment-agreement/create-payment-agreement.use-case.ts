@@ -2,6 +2,7 @@ import { Injectable, Inject, BadRequestException } from '@nestjs/common';
 import { IPaymentAgreementRepository, PAYMENT_AGREEMENT_REPOSITORY } from '../../../domain/repositories/payment-agreement.repository';
 import { IAccountPayableRepository, ACCOUNT_PAYABLE_REPOSITORY } from '../../../domain/repositories/account-payable.repository';
 import { CreatePaymentAgreementDto } from '../../dtos/payment-agreement/create-payment-agreement.dto';
+import { apPendingInCurrency } from '../account-payable/ap-amounts';
 
 @Injectable()
 export class CreatePaymentAgreementUseCase {
@@ -25,7 +26,9 @@ export class CreatePaymentAgreementUseCase {
     const suppliers = [...new Set(aps.map(ap => ap!.supplier))];
     if (suppliers.length > 1) throw new BadRequestException('Todas las facturas deben ser del mismo proveedor');
 
-    const totalAmount = Math.round(aps.reduce((s, ap) => s + ap!.pendingAmount, 0) * 100) / 100;
+    // Each invoice contributes its balance in its own currency (legacy USD records may hold a PEN remainder in pendingAmount).
+    const pendingByAp = new Map(aps.map(ap => [ap!.id!, apPendingInCurrency(ap!)]));
+    const totalAmount = Math.round(aps.reduce((s, ap) => s + pendingByAp.get(ap!.id!)!, 0) * 100) / 100;
 
     if (dto.paymentScheduleType === 'SINGLE_DATE' && !dto.dueDate)
       throw new BadRequestException('Se requiere una fecha de vencimiento para pago único');
@@ -52,7 +55,7 @@ export class CreatePaymentAgreementUseCase {
 
     const agreement = await this.repo.create({
       supplier: suppliers[0],
-      invoices: aps.map(ap => ({ apId: ap!.id!, purchaseId: ap!.purchaseId, purchaseRef: ap!.purchaseRef, amount: ap!.pendingAmount })),
+      invoices: aps.map(ap => ({ apId: ap!.id!, purchaseId: ap!.purchaseId, purchaseRef: ap!.purchaseRef, amount: pendingByAp.get(ap!.id!)! })),
       totalAmount,
       paidAmount,
       pendingAmount,

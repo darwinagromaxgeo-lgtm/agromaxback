@@ -1,3 +1,4 @@
+import { WarehouseDenied } from '../../common/decorators/warehouse-access.decorator';
 import { AccountingRead } from '../../common/decorators/accounting-access.decorator';
 import { Controller, Get, Query } from '@nestjs/common';
 import { BranchScoped } from '../../common/decorators/branch-scoped.decorator';
@@ -19,6 +20,7 @@ import { GetSubcategoryPurchaseChartUseCase } from '../../application/use-cases/
 @ApiTags('Dashboard')
 @ApiBearerAuth('JWT')
 @AccountingRead()
+@WarehouseDenied()
 @Controller('dashboard')
 @BranchScoped()
 export class DashboardController {
@@ -39,7 +41,7 @@ export class DashboardController {
   ) {}
 
   @Get('summary')
-  @ApiOperation({ summary: 'Resumen financiero', description: 'Obtiene ingresos, egresos y ganancia neta del periodo seleccionado (diario/semanal/mensual)' })
+  @ApiOperation({ summary: 'Resumen financiero', description: 'Obtiene ingresos, egresos de caja y flujo neto de caja de hoy, la semana (desde el lunes) o el mes calendario' })
   @ApiQuery({ name: 'period', required: false, enum: ['daily', 'weekly', 'monthly'], description: 'Periodo del resumen (default: daily)' })
   async summary(@Query('period') period?: string) { return this.getDailySummary.execute(period || 'daily'); }
 
