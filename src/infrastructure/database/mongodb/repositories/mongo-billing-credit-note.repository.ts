@@ -95,9 +95,15 @@ export class MongoBillingCreditNoteRepository implements IBillingCreditNoteRepos
           // Serialize fiscal changes on the sale: two tax groups can be cancelled concurrently.
           const sale=await this.sales.findOneAndUpdate({_id:doc.sale,branch:doc.branch,isCancelled:{$ne:true}},{$inc:{__v:1}},{new:true,session}).lean().exec();
           if (!sale) throw new ConflictException('No se encontró la venta activa de este comprobante en la sucursal');
-          await this.originals.updateOne({_id:original._id,branch:branchId},{$set:{activeSlot:false,cancelledByCreditNote:doc._id,cancelledAt:new Date(),cancellationReason:doc.reasonDescription,...(doc.cancelSaleOnAcceptance ? {cancelSaleOnAcceptance:true} : {})},$inc:{creditNoteRevision:1}},{session}).exec();
+          await this.originals.updateOne({_id:original._id,branch:branchId},{$set:{
+            activeSlot:false, cancelledByCreditNote:doc._id, cancelledAt:new Date(), cancellationReason:doc.reasonDescription,
+            ...(typeof doc.cancelSaleOnAcceptance === 'boolean' ? { cancelSaleOnAcceptance: doc.cancelSaleOnAcceptance } : {}),
+          },$inc:{creditNoteRevision:1}},{session}).exec();
           const otherSubmitted=await this.originals.exists({sale:doc.sale,branch:doc.branch,status:{$in:['SENDING','PENDING','UNKNOWN','ACCEPTED']},$nor:[{status:'ACCEPTED',activeSlot:false,cancelledByCreditNote:{$type:'objectId'}}]}).session(session);
-          const cancelSaleRequested=doc.cancelSaleOnAcceptance === true || !!await this.model.exists({sale:doc.sale,branch:doc.branch,status:'ACCEPTED',cancelSaleOnAcceptance:true}).session(session);
+          // Older notes without a choice can finish an existing sale cancellation.
+          const cancelSaleRequested = doc.cancelSaleOnAcceptance ?? !!await this.model.exists({
+            sale:doc.sale, branch:doc.branch, status:'ACCEPTED', cancelSaleOnAcceptance:true,
+          }).session(session);
           if (!otherSubmitted && cancelSaleRequested) {
             await cancelSaleInTransaction(this.model.db.db!, session, doc.sale, doc.branch, doc.reasonDescription, doc.submittedBy || doc.createdBy);
             const saleCancelledAt=new Date();

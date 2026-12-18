@@ -34,7 +34,10 @@ async function fixture(t, { lots = false, credit = false } = {}) {
     const source = { id: String(oid()), branchId: String(ids.branch), companyId: String(ids.company), saleId: String(ids.sale), documentType: 'BOLETA', status: 'ACCEPTED', hasCdr: true, series: 'BAG3', number: taxType === 'GRAVADO' ? 1 : 2, environment: 'beta', submittedAt: new Date(), currency: 'PEN', taxType, issuer: { name: 'Emisor de prueba', documentType: 'RUC', documentNumber: '20600000001' }, receiver: { name: 'Consumidor final', documentType: 'UNIDENTIFIED' }, paymentCondition: credit ? 'CREDITO' : 'CONTADO', saleDate: new Date(), warnings: [], legacyTaxData: false, items: [{ productId: String(ids.product), description: 'Producto de prueba', unit: 'UND', quantity: 2, unitPrice: 1, taxType, taxRate: taxType === 'GRAVADO' ? .18 : 0, baseAmount: taxType === 'GRAVADO' ? 1.69 : 2, taxAmount: taxType === 'GRAVADO' ? .31 : 0, total: 2 }], taxableAmount: taxType === 'GRAVADO' ? 1.69 : 0, exemptAmount: taxType === 'EXONERADO' ? 2 : 0, unaffectedAmount: 0, taxAmount: taxType === 'GRAVADO' ? .31 : 0, total: 2 };
     const { id, branchId, companyId, saleId, ...data } = source;
     await originals.create({ _id: id, branch: branchId, company: companyId, sale: saleId, ...data });
-    const note = await repository.createDraft(id, branchId, randomUUID(), randomUUID(), () => ({ ...buildCreditNote(source, [], { returnType: 'CANCEL', reason: 'Venta registrada por error; no se realizó' }), ...(flag ? { cancelSaleOnAcceptance: true } : {}), createdBy: String(ids.user) }));
+    const note = await repository.createDraft(id, branchId, randomUUID(), randomUUID(), () => ({
+      ...buildCreditNote(source, [], { returnType: 'CANCEL', reason: 'Venta registrada por error; no se realizó', cancelSaleOnAcceptance: flag === null ? undefined : flag }),
+      createdBy: String(ids.user),
+    }));
     await repository.claimDraft(note.id, branchId, String(ids.user));
     return { note, source };
   };
@@ -66,7 +69,7 @@ test('accepted cancellation reverses sale, cash and its own branch stock exactly
 test('multiple fiscal documents wait for the final accepted cancellation', options, async t => {
   const f = await fixture(t);
   await f.sales.updateOne({ _id: f.ids.sale }, { $set: { total: 4, 'items.0.quantity': 4, 'items.0.subtotal': 4 } });
-  const first = await f.stage(), second = await f.stage('EXONERADO', false);
+  const first = await f.stage(), second = await f.stage('EXONERADO', null);
   await f.repository.saveResult(first.note.id, String(f.ids.branch), accepted);
   assert.equal((await f.sales.findById(f.ids.sale).lean()).isCancelled, false);
   assert.equal(await f.db.collection('stock_movements').countDocuments(), 0);
@@ -100,11 +103,27 @@ test('a failure rolls back note acceptance, sale, stock and money together', opt
 
 test('old fiscal-only cancellations do not retroactively reverse an active sale', options, async t => {
   const f = await fixture(t);
-  const { note } = await f.stage('GRAVADO', false);
+  const { note } = await f.stage('GRAVADO', null);
   await f.repository.saveResult(note.id, String(f.ids.branch), accepted);
   const sale = await f.sales.findById(f.ids.sale).lean();
   assert.equal(sale.isCancelled, false); assert.equal(sale.voucherType, 'NONE');
   assert.equal((await f.db.collection('stocks').findOne({ branch: f.ids.branch })).quantity, 5);
+});
+
+test('an explicit document-only credit note never reverses the sale or its payments', options, async t => {
+  const f = await fixture(t, { credit: true });
+  const first = await f.stage();
+  const second = await f.stage('EXONERADO', false);
+  await f.repository.saveResult(first.note.id, String(f.ids.branch), accepted);
+  const result = await f.repository.saveResult(second.note.id, String(f.ids.branch), accepted);
+  assert.equal(result.cancelSaleOnAcceptance, false);
+  assert.equal((await f.originals.findById(second.source.id).lean()).cancelSaleOnAcceptance, false);
+  const sale = await f.sales.findById(f.ids.sale).lean();
+  assert.equal(sale.isCancelled, false);
+  assert.equal(sale.voucherType, 'NONE');
+  assert.equal((await f.db.collection('stocks').findOne({ branch: f.ids.branch })).quantity, 5);
+  assert.equal((await f.db.collection('cash_registers').findOne({ branch: f.ids.branch })).entries[0].isDeleted, false);
+  assert.equal((await f.db.collection('credit_accounts').findOne({ _id: f.ids.credit })).pendingAmount, 1);
 });
 
 test('shared credit payments require review before reserving or submitting a cancellation', options, async t => {

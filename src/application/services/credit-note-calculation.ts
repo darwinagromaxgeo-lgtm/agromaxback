@@ -53,7 +53,8 @@ export function buildCreditNote(original: BillingDocumentEntity, notes: BillingC
   const complete = items.length === original.items.length && items.every(item => quantityUnits(item.quantity) === quantityUnits(original.items[item.originalItemIndex].quantity));
   return {
     branchId:original.branchId, companyId:original.companyId, saleId:original.saleId,
-    ...(request.returnType === 'CANCEL' && request.cancelSaleOnAcceptance === true ? {cancelSaleOnAcceptance:true} : {}),
+    ...(request.returnType === 'CANCEL' && typeof request.cancelSaleOnAcceptance === 'boolean'
+      ? { cancelSaleOnAcceptance: request.cancelSaleOnAcceptance } : {}),
     documentType:'NOTA_CREDITO', originalDocumentId:original.id!, originalDocumentType:original.documentType,
     originalSeries:original.series!, originalNumber:original.number!, originalIssuedAt:original.submittedAt!,
     reasonCode:request.returnType === 'CANCEL' ? '01' : complete ? '06' : '07', reasonDescription:request.reason.trim(),

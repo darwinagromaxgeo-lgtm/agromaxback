@@ -63,6 +63,7 @@ test('full sale reversal is explicit, previewed and unavailable for partial cred
   const source=original();
   assert.equal(buildCreditNote(source,[],{returnType:'CANCEL',reason:'Error de venta',cancelSaleOnAcceptance:true}).cancelSaleOnAcceptance,true);
   assert.equal(buildCreditNote(source,[],{returnType:'CANCEL',reason:'Flujo anterior'}).cancelSaleOnAcceptance,undefined);
+  assert.equal(buildCreditNote(source,[],{returnType:'CANCEL',reason:'Solo comprobante',cancelSaleOnAcceptance:false}).cancelSaleOnAcceptance,false);
   assert.throws(()=>buildCreditNote(source,[],{...partial(1),cancelSaleOnAcceptance:true}),/anulación completa/);
 });
 test('pending, unknown and draft returns hold quantities; rejected and discarded ones release them',()=>{
