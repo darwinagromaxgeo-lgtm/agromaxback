@@ -184,11 +184,12 @@ export class DespatchGuideService {
     return result;
   }
 
-  async list(page = 1, limit = 20) {
+  async list(page = 1, limit = 20, purchaseId?: string) {
     const size = Math.min(100, Math.max(1, Number(limit) || 20)), current = Math.max(1, Number(page) || 1);
+    const filter = purchaseId ? { purchase: new Types.ObjectId(purchaseId) } : {};
     const [data, total] = await Promise.all([
-      this.guides.find().sort({ createdAt: -1 }).skip((current - 1) * size).limit(size).select('-payload -pdfBase64 -xmlBase64 -cdrBase64').lean().exec(),
-      this.guides.countDocuments().exec(),
+      this.guides.find(filter).sort({ createdAt: -1 }).skip((current - 1) * size).limit(size).select('-payload -pdfBase64 -xmlBase64 -cdrBase64').lean().exec(),
+      this.guides.countDocuments(filter).exec(),
     ]);
     return { data: data.map(guide => this.summary(guide)), total, page: current, limit: size };
   }

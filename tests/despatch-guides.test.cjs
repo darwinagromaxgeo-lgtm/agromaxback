@@ -111,6 +111,13 @@ test('a purchase guide is numbered, built by Greenter in simulation and stored w
     assert.equal(list.total, 2, 'Rejected requests never reserve a number');
     assert.deepEqual(list.data.map(item => item.number), ['TDEM-00000002', 'TDEM-00000001']);
     assert.ok(list.data.every(item => !('pdfBase64' in item) && item.supplierRuc === '20100182263' && item.relatedDocument === 'F010-483'));
+    const linked = await request('GET', `/despatch-guides?purchaseId=${purchase.id}&limit=1`);
+    assert.equal(linked.total, 2);
+    assert.deepEqual(linked.data.map(item => item.purchaseId), [purchase.id]);
+    const unrelated = await request('GET', `/despatch-guides?purchaseId=${id(999999)}`);
+    assert.equal(unrelated.total, 0);
+    assert.deepEqual(unrelated.data, []);
+    await request('GET', '/despatch-guides?purchaseId=incorrecto', undefined, 400);
     assert.equal((await request('GET', `/despatch-guides/${guide.id}`)).number, 'TDEM-00000001');
     assert.equal((await request('POST', `/despatch-guides/${guide.id}/check`)).status, 'SIMULATED');
     assert.equal((await request('GET', `/despatch-guides/purchase/${purchase.id}`)).previous.length, 2);

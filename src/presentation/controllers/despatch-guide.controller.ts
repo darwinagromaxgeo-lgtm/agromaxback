@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsMongoId } from 'class-validator';
+import { IsMongoId, IsOptional } from 'class-validator';
 import { BranchScoped } from '../../common/decorators/branch-scoped.decorator';
 import { CurrentBranch } from '../../common/decorators/current-branch.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -11,6 +11,9 @@ import { CreateDespatchGuideDto } from '../../application/dtos/despatch-guide/cr
 import { PaginationDto } from '../../application/dtos/common/pagination.dto';
 
 class GuideIdParams { @IsMongoId() id: string; }
+class GuideListQuery extends PaginationDto {
+  @IsOptional() @IsMongoId() purchaseId?: string;
+}
 
 @ApiTags('Despatch guides')
 @ApiBearerAuth('JWT')
@@ -27,7 +30,7 @@ export class DespatchGuideController {
   prepare(@Param() params: GuideIdParams, @CurrentBranch() branch: BranchEntity) { return this.guides.prepare(params.id, branch); }
 
   @Get() @ApiOperation({ summary: 'Listar guías de remisión' })
-  list(@Query() query: PaginationDto) { return this.guides.list(query.page, query.limit); }
+  list(@Query() query: GuideListQuery) { return this.guides.list(query.page, query.limit, query.purchaseId); }
 
   @Get(':id') @ApiOperation({ summary: 'Detalle de una guía con su PDF, XML y constancia' })
   get(@Param() params: GuideIdParams) { return this.guides.get(params.id); }
