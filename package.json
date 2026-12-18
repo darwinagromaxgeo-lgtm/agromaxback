@@ -7,6 +7,7 @@
     "test:products": "npm run build && node --test tests/product-creation.test.cjs tests/product-catalog.test.cjs tests/product-billing.test.cjs tests/product-review.test.cjs",
     "test:security": "npm run build && node --test --test-isolation=none tests/security-regression.test.cjs",
     "test:billing": "npm run build && node --test tests/billing-regression.test.cjs",
+    "test:despatch": "npm run build && node --test tests/despatch-guides.test.cjs",
     "test:credit-notes": "npm run build && node --test tests/credit-notes.test.cjs",
     "test:cash": "npm run build && node --test tests/cash-register.test.cjs tests/cash-voucher-lock.test.cjs",
     "test:cancellation": "npm run build && node --test tests/sale-cancellation.test.cjs tests/credit-notes.test.cjs tests/billing-regression.test.cjs tests/credit-checkout.test.cjs",
