@@ -31,6 +31,11 @@ export class CompanyDocument {
 
   @Prop({ default: 0 }) bankAccountsRevision: number;
 
+  /** PNG/JPEG data URL. Hidden from normal reads so company lists stay light. */
+  @Prop({ select: false }) logo?: string;
+
+  @Prop() logoUpdatedAt?: Date;
+
   @Prop({ default: true })
   isActive: boolean;
 }

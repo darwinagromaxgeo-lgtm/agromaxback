@@ -50,12 +50,26 @@ export class MongoCompanyRepository implements ICompanyRepository {
     return doc ? this.toEntity(doc) : null;
   }
 
+  async findLogo(filter: { id?: string; ruc?: string }): Promise<string | null> {
+    const query = filter.id ? { _id: filter.id } : filter.ruc ? { ruc: filter.ruc } : null;
+    if (!query) return null;
+    const doc: any = await this.companyModel.findOne(query).select('+logo').lean().exec();
+    return doc?.logo || null;
+  }
+
+  async setLogo(id: string, logo: string | null): Promise<CompanyEntity | null> {
+    const update = logo ? { $set: { logo, logoUpdatedAt: new Date() } } : { $unset: { logo: 1, logoUpdatedAt: 1 } };
+    const doc = await this.companyModel.findByIdAndUpdate(id, update, { new: true }).lean().exec();
+    return doc ? this.toEntity(doc) : null;
+  }
+
   private toEntity(doc: any): CompanyEntity {
     return {
       id: doc._id.toString(), name: doc.name, ruc: doc.ruc,
       address: doc.address, phone: doc.phone, isActive: doc.isActive,
       bankAccounts: (doc.bankAccounts || []).map((account: CompanyBankAccount) => ({ ...(account.type && { type: account.type }), bank: account.bank, currency: account.currency, accountNumber: account.accountNumber, cci: account.cci, holder: account.holder, isActive: account.isActive })),
       bankAccountsRevision: doc.bankAccountsRevision ?? 0,
+      ...(doc.logoUpdatedAt ? { logoUpdatedAt: doc.logoUpdatedAt } : {}),
       createdAt: doc.createdAt, updatedAt: doc.updatedAt,
     };
   }

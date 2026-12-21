@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { ConfigService } from '@nestjs/config';
 import { validationPipe } from './presentation/pipes/validation.pipe';
@@ -46,8 +47,10 @@ async function runSeed() {
 
 async function bootstrap() {
   if (process.env.AGROMAX_SKIP_BOOTSTRAP !== 'true') await runSeed();
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const configService = app.get(ConfigService);
+  // Company logos travel as data URLs; keep the limit modest.
+  app.useBodyParser('json', { limit: '1mb' });
   app.setGlobalPrefix('api');
   app.useGlobalPipes(validationPipe);
   const allowedOrigins = allowedCorsOrigins();

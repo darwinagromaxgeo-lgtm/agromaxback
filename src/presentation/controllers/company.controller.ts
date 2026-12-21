@@ -1,6 +1,9 @@
 import { AccountingRead } from '../../common/decorators/accounting-access.decorator';
 import { SellerAccess } from '../../common/decorators/seller-access.decorator';
-import { Controller, Get, Post, Put, Delete, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Res } from '@nestjs/common';
+import { Public } from '../../common/decorators/public.decorator';
+import { SetCompanyLogoDto } from '../../application/dtos/company/set-company-logo.dto';
+import { CompanyLogoUseCase } from '../../application/use-cases/company/company-logo.use-case';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam } from '@nestjs/swagger';
 import { CreateCompanyUseCase } from '../../application/use-cases/company/create-company.use-case';
 import { GetCompaniesUseCase } from '../../application/use-cases/company/get-companies.use-case';
@@ -26,6 +29,7 @@ export class CompanyController {
     private readonly updateCompany: UpdateCompanyUseCase,
     private readonly deleteCompany: DeleteCompanyUseCase,
     private readonly updateBankAccounts: UpdateCompanyBankAccountsUseCase,
+    private readonly companyLogo: CompanyLogoUseCase,
   ) {}
 
   @Roles('ADMIN')
@@ -44,6 +48,26 @@ export class CompanyController {
   bankAccounts(@Param() params: CompanyIdParams, @Body() dto: UpdateCompanyBankAccountsDto) {
     return this.updateBankAccounts.execute(params.id, dto);
   }
+
+  /** Logos are printed on every receipt, so they are served without login (cacheable by version). */
+  @Public()
+  @Get(':id/logo')
+  @ApiOperation({ summary: 'Logo de la empresa' })
+  async logo(@Param() params: CompanyIdParams, @Res() res: any) {
+    const image = await this.companyLogo.image(params.id);
+    res.set({ 'Content-Type': image.type, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+    res.send(image.data);
+  }
+
+  @Roles('ADMIN')
+  @Put(':id/logo')
+  @ApiOperation({ summary: 'Configurar el logo de la empresa para el sistema y sus comprobantes' })
+  setLogo(@Param() params: CompanyIdParams, @Body() dto: SetCompanyLogoDto) { return this.companyLogo.set(params.id, dto.logo); }
+
+  @Roles('ADMIN')
+  @Delete(':id/logo')
+  @ApiOperation({ summary: 'Quitar el logo de la empresa' })
+  removeLogo(@Param() params: CompanyIdParams) { return this.companyLogo.set(params.id, null); }
 
   @Roles('ADMIN')
   @Put(':id')

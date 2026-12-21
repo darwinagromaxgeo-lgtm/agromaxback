@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { COMPANY_REPOSITORY, ICompanyRepository } from '../../domain/repositories/company.repository';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import axios from 'axios';
@@ -16,7 +17,16 @@ export class DespatchGuideService {
   constructor(
     @InjectModel(DespatchGuideDocument.name) private readonly guides: Model<DespatchGuideDoc>,
     private readonly config: ConfigService,
+    @Optional() @Inject(COMPANY_REPOSITORY) private readonly companies?: ICompanyRepository,
   ) {}
+
+  /** The issuer's logo is sent with each request (not stored with the guide) so the PDF matches its branding. */
+  private async issuerLogo(ruc: string): Promise<Record<string, string>> {
+    try {
+      const logo = await this.companies?.findLogo({ ruc });
+      return logo ? { issuerLogo: logo } : {};
+    } catch { return {}; }
+  }
 
   private settings(branch?: BranchEntity) {
     const code = branch?.billingSeriesCode && /^[1-9A-Z]$/.test(branch.billingSeriesCode) ? branch.billingSeriesCode : '';
@@ -144,7 +154,7 @@ export class DespatchGuideService {
     if (!guide) throw new ConflictException('No se pudo reservar el número de la guía. Intenta de nuevo');
     let result: Record<string, any>;
     try {
-      const response = await axios.post(`${settings.url}/api/agromax/${settings.simulation ? 'simulate' : 'despatches/generate'}`, guide.payload, this.options(90_000));
+      const response = await axios.post(`${settings.url}/api/agromax/${settings.simulation ? 'simulate' : 'despatches/generate'}`, { ...guide.payload, ...(await this.issuerLogo(guide.issuerRuc)) }, this.options(90_000));
       result = response.status === 422 && typeof response.data?.error === 'string'
         ? { status: 'REJECTED', sunatDescription: `El servicio de facturación no aceptó los datos: ${response.data.error}` }
         : this.parse(response.data, guide);

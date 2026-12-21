@@ -16,6 +16,8 @@ export interface CompanyEntity {
   phone?: string;
   bankAccounts?: CompanyBankAccount[];
   bankAccountsRevision?: number;
+  /** Present when the company has its own logo; used as cache version. */
+  logoUpdatedAt?: Date;
   isActive: boolean;
   createdAt?: Date;
   updatedAt?: Date;

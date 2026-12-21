@@ -8,6 +8,8 @@ export interface ICompanyRepository {
   updateBankAccounts(id: string, accounts: CompanyBankAccount[], expectedRevision: number): Promise<CompanyEntity | null>;
   delete(id: string): Promise<void>;
   findByRuc(ruc: string): Promise<CompanyEntity | null>;
+  findLogo(filter: { id?: string; ruc?: string }): Promise<string | null>;
+  setLogo(id: string, logo: string | null): Promise<CompanyEntity | null>;
 }
 
 export const COMPANY_REPOSITORY = 'COMPANY_REPOSITORY';
