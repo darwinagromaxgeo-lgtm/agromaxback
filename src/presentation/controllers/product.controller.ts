@@ -1,6 +1,6 @@
 import { AccountingRead } from '../../common/decorators/accounting-access.decorator';
 import { SellerAccess } from '../../common/decorators/seller-access.decorator';
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UploadedFile, UseInterceptors, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UploadedFile, UseInterceptors, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam } from '@nestjs/swagger';
@@ -21,6 +21,8 @@ import { CurrentBranch } from '../../common/decorators/current-branch.decorator'
 import { BranchEntity } from '../../domain/entities/branch.entity';
 import { ReviewProductCatalogUseCase } from '../../application/use-cases/product/review-product-catalog.use-case';
 import { CatalogProductParams, CompleteProductCatalogDto, ReviewProductCatalogDto } from '../../application/dtos/product/review-product-catalog.dto';
+import { SellerPermission } from '../../common/decorators/seller-permission.decorator';
+import type { PermissionSet } from '../../domain/permissions';
 
 @ApiTags('Products')
 @ApiBearerAuth('JWT')
@@ -46,7 +48,11 @@ export class ProductController {
 
   @Get('price-floor-alerts')
   @ApiOperation({ summary: 'Productos en precio mínimo', description: 'Productos cuyo precio de venta alcanzó el límite inferior (C. Adquisición + 5%)' })
-  async priceFloorAlerts() { return this.getPriceFloorAlerts.execute(); }
+  @SellerPermission('viewCosts')
+  async priceFloorAlerts(@CurrentUser('permissions') permissions?: PermissionSet) {
+    if (permissions && !permissions.viewCosts) throw new ForbiddenException('Tu usuario no tiene permiso para ver costos y precios mínimos');
+    return this.getPriceFloorAlerts.execute();
+  }
 
   @Get('catalog-review')
   @BranchScoped()

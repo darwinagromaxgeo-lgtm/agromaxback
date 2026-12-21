@@ -5,7 +5,8 @@ import { IProductRepository, PRODUCT_REPOSITORY } from '../../../domain/reposito
 import { IProductLotRepository, PRODUCT_LOT_REPOSITORY } from '../../../domain/repositories/product-lot.repository';
 import { IPaymentMethodRepository, PAYMENT_METHOD_REPOSITORY } from '../../../domain/repositories/payment-method.repository';
 import { IUserRepository, USER_REPOSITORY } from '../../../domain/repositories/user.repository';
-import { assertConfiguredSalePrice } from '../../services/sale-price-permissions';
+import { assertConfiguredSalePrice, assertNotBelowMinimumPrice } from '../../services/sale-price-permissions';
+import { effectivePermissions } from '../../../domain/permissions';
 import { assertProductAllowsBilling } from '../../services/product-billing-eligibility';
 import { CashRegisterEntryType, CashRegisterEntryCategory, StockMovementType } from '../../../domain/enums';
 import { CreateSaleDto } from '../../dtos/sale/create-sale.dto';
@@ -134,8 +135,15 @@ export class CreateSaleUseCase {
 
     const actor = userId ? await this.users.findById(userId) : null;
     if (!actor || !actor.isActive) throw new ForbiddenException('Usuario no disponible para registrar la venta');
+    const permissions = effectivePermissions(actor);
+    if (isCredit && !permissions.sellOnCredit) throw new ForbiddenException('Tu usuario no tiene permiso para vender al crédito. Pide a un administrador que lo active');
     if (actor.role !== 'ADMIN') {
-      for (const item of dto.items) assertConfiguredSalePrice(productSnapshots.get(item.productId)!, item, branchId);
+      for (const item of dto.items) {
+        const product = productSnapshots.get(item.productId)!;
+        // With "changePrices" a seller may set another price, but never below the minimum price from the purchase cost.
+        if (permissions.changePrices) assertNotBelowMinimumPrice(product, item);
+        else assertConfiguredSalePrice(product, item, branchId);
+      }
     }
 
     const items = dto.items.map((item, index) => ({

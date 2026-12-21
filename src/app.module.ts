@@ -32,6 +32,7 @@ import { JwtAuthGuard } from './presentation/guards/jwt-auth.guard';
 import { RolesGuard } from './presentation/guards/roles.guard';
 import { BranchAccessGuard } from './presentation/guards/branch-access.guard';
 import { SellerAccessGuard } from './presentation/guards/seller-access.guard';
+import { CostVisibilityInterceptor } from './presentation/interceptors/cost-visibility.interceptor';
 import { AccountingAccessGuard } from './presentation/guards/accounting-access.guard';
 import { WarehouseAccessGuard } from './presentation/guards/warehouse-access.guard';
 import { BranchModule } from './modules/branch.module';
@@ -64,6 +65,7 @@ import { BranchContextInterceptor } from './presentation/interceptors/branch-con
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
     { provide: APP_INTERCEPTOR, useClass: ResponseTransformInterceptor },
     { provide: APP_INTERCEPTOR, useClass: BranchContextInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: CostVisibilityInterceptor },
   ],
 })
 export class AppModule {}

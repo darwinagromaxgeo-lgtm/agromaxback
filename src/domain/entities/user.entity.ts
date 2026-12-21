@@ -1,3 +1,5 @@
+import type { PermissionOverrides } from '../permissions';
+
 export interface UserBranchAssignment {
   branchId: string;
   role: string;
@@ -12,6 +14,8 @@ export interface UserEntity {
   role: string;
   branchAssignments?: UserBranchAssignment[];
   canTransferStock?: boolean;
+  /** Per-user changes to the role's permissions (see domain/permissions.ts). */
+  permissions?: PermissionOverrides;
   isActive: boolean;
   createdAt?: Date;
   updatedAt?: Date;

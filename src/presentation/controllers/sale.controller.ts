@@ -15,6 +15,7 @@ import { UpdateVoucherDto } from '../../application/dtos/sale/update-voucher.dto
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CurrentBranch } from '../../common/decorators/current-branch.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { SellerPermission } from '../../common/decorators/seller-permission.decorator';
 import { IsMongoId } from 'class-validator';
 
 class SaleIdParams { @IsMongoId() id: string; }
@@ -69,7 +70,9 @@ export class SaleController {
   @Delete(':id')
   @ApiOperation({ summary: 'Anular venta', description: 'Anula una venta: devuelve stock, elimina entradas de caja y anula crédito si aplica' })
   @ApiParam({ name: 'id', description: 'ID de la venta' })
-  async cancel(@Param('id') id: string, @Body() dto: CancelSaleDto, @CurrentUser('id') userId: string) {
-    return this.cancelSale.execute(id, dto.reason, userId);
+  @SellerPermission('cancelSales')
+  async cancel(@Param('id') id: string, @Body() dto: CancelSaleDto, @CurrentUser() user: { id: string; role: string }, @CurrentBranch('id') branchId: string) {
+    // Sellers with the permission may only cancel sales of the branch they are working in.
+    return this.cancelSale.execute(id, dto.reason, user?.id, user?.role === 'ADMIN' ? undefined : branchId);
   }
 }

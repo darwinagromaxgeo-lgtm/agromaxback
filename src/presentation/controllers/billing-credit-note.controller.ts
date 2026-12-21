@@ -12,10 +12,12 @@ import { BillingCreditNoteService } from '../../application/services/billing-cre
 import { CreateCreditNoteDto, FilterCreditNotesDto, PreviewCreditNoteDto } from '../../application/dtos/billing/credit-note.dto';
 import { BillingDocumentIdDto, BillingFileParamsDto, IssueBillingDocumentDto } from '../../application/dtos/billing/billing-action.dto';
 import { DiscardBillingDraftDto } from '../../application/dtos/billing/discard-billing-draft.dto';
+import { SellerPermission } from '../../common/decorators/seller-permission.decorator';
 
 @ApiTags('Credit notes') @ApiBearerAuth('JWT') @BranchScoped() @Roles('ADMIN','VENDEDOR','CONTABILIDAD')
 @AccountingRead()
 @WarehouseDenied()
+@SellerPermission('cancelSales')
 @Controller('billing/credit-notes')
 export class BillingCreditNoteController {
   constructor(private readonly notes:BillingCreditNoteService) {}

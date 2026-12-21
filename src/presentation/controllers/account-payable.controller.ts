@@ -14,6 +14,7 @@ import { RegisterAPPaymentDto } from '../../application/dtos/account-payable/reg
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CloudinaryService } from '../../infrastructure/cloudinary/cloudinary.service';
 import { IAccountPayableRepository, ACCOUNT_PAYABLE_REPOSITORY } from '../../domain/repositories/account-payable.repository';
+import { SellerPermission } from '../../common/decorators/seller-permission.decorator';
 
 @ApiTags('Accounts Payable')
 @ApiBearerAuth('JWT')
@@ -38,6 +39,7 @@ export class AccountPayableController {
   }
 
   @Get('alerts')
+  @SellerPermission('viewCosts')
   @ApiOperation({ summary: 'Alertas de cuentas por pagar', description: 'Obtiene cuentas vencidas y próximas a vencer' })
   @ApiQuery({ name: 'days', required: false, description: 'Días para próximos vencimientos (default: 3)' })
   async alerts(@Query('days') days?: number) {

@@ -1,6 +1,7 @@
 import { Injectable, Inject, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { IUserRepository, USER_REPOSITORY } from '../../../domain/repositories/user.repository';
 import { UpdateUserDto } from '../../dtos/user/update-user.dto';
+import { normalizeOverrides } from '../../../domain/permissions';
 
 @Injectable()
 export class UpdateUserUseCase {
@@ -31,7 +32,9 @@ export class UpdateUserUseCase {
     const branchAssignments = role === 'ADMIN' ? [] : (dto.branchAssignments ?? user.branchAssignments ?? []);
     if (role !== 'ADMIN' && !branchAssignments.length) throw new BadRequestException('Asigna al menos una sucursal al usuario');
     const canTransferStock = role === 'VENDEDOR' && (dto.canTransferStock ?? user.canTransferStock) === true;
-    const updated = await this.userRepository.update(id, { ...dto, branchAssignments, canTransferStock });
+    // Overrides that no longer make sense for the new role are dropped.
+    const permissions = normalizeOverrides(role, user.permissions);
+    const updated = await this.userRepository.update(id, { ...dto, branchAssignments, canTransferStock, permissions });
     const { password, ...result } = updated;
     return result;
   }

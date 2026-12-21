@@ -9,6 +9,7 @@ import { CreateUserUseCase } from '../application/use-cases/user/create-user.use
 import { UpdateUserUseCase } from '../application/use-cases/user/update-user.use-case';
 import { ChangePasswordUseCase } from '../application/use-cases/user/change-password.use-case';
 import { ToggleUserStatusUseCase } from '../application/use-cases/user/toggle-user-status.use-case';
+import { SetUserPermissionsUseCase } from '../application/use-cases/user/set-user-permissions.use-case';
 import { UserController } from '../presentation/controllers/user.controller';
 
 @Module({
@@ -24,6 +25,7 @@ import { UserController } from '../presentation/controllers/user.controller';
     UpdateUserUseCase,
     ChangePasswordUseCase,
     ToggleUserStatusUseCase,
+    SetUserPermissionsUseCase,
   ],
   exports: [USER_REPOSITORY],
 })

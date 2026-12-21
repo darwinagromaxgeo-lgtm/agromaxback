@@ -16,11 +16,13 @@ import { GetFinancialOverviewUseCase } from '../../application/use-cases/dashboa
 import { GetCategoryPurchaseChartUseCase } from '../../application/use-cases/dashboard/get-category-purchase-chart.use-case';
 import { GetSubcategorySalesChartUseCase } from '../../application/use-cases/dashboard/get-subcategory-sales-chart.use-case';
 import { GetSubcategoryPurchaseChartUseCase } from '../../application/use-cases/dashboard/get-subcategory-purchase-chart.use-case';
+import { SellerPermission } from '../../common/decorators/seller-permission.decorator';
 
 @ApiTags('Dashboard')
 @ApiBearerAuth('JWT')
 @AccountingRead()
 @WarehouseDenied()
+@SellerPermission('viewCosts')
 @Controller('dashboard')
 @BranchScoped()
 export class DashboardController {

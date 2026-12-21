@@ -35,6 +35,10 @@ export class UserDocument {
   @Prop({ default: false })
   canTransferStock: boolean;
 
+  /** Only the permissions that differ from the role default (cancelSales, changePrices, sellOnCredit, viewCosts). */
+  @Prop({ type: MongooseSchema.Types.Mixed })
+  permissions?: Record<string, boolean>;
+
   @Prop({ default: true })
   isActive: boolean;
 }

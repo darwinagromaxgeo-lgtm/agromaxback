@@ -17,3 +17,11 @@ export function assertConfiguredSalePrice(product: ProductEntity, item: { priceT
     throw new ForbiddenException(`Solo un administrador puede cambiar el precio de "${product.name}". Usa el precio configurado para la sucursal, empresa y rango seleccionados`);
   }
 }
+
+/** Sellers allowed to change prices still can't go below the minimum price derived from the purchase cost. */
+export function assertNotBelowMinimumPrice(product: ProductEntity, item: { unitPrice: number }): void {
+  const minimum = Number(product.minSalePrice);
+  if (Number.isFinite(minimum) && minimum > 0 && item.unitPrice + 1e-9 < minimum) {
+    throw new ForbiddenException(`El precio de "${product.name}" no puede ser menor al precio mínimo permitido. Pide a un administrador que lo autorice`);
+  }
+}

@@ -14,6 +14,8 @@ import { CreateUserDto } from '../../application/dtos/user/create-user.dto';
 import { UpdateUserDto } from '../../application/dtos/user/update-user.dto';
 import { ChangePasswordDto } from '../../application/dtos/user/change-password.dto';
 import { FilterUserDto } from '../../application/dtos/user/filter-user.dto';
+import { SetUserPermissionsDto } from '../../application/dtos/user/set-user-permissions.dto';
+import { SetUserPermissionsUseCase } from '../../application/use-cases/user/set-user-permissions.use-case';
 
 @ApiTags('Users')
 @ApiBearerAuth('JWT')
@@ -26,6 +28,7 @@ export class UserController {
     private readonly updateUser: UpdateUserUseCase,
     private readonly changePassword: ChangePasswordUseCase,
     private readonly toggleUserStatus: ToggleUserStatusUseCase,
+    private readonly setUserPermissions: SetUserPermissionsUseCase,
   ) {}
 
   @Roles('ADMIN')
@@ -41,6 +44,13 @@ export class UserController {
   @ApiParam({ name: 'id', description: 'ID del usuario' })
   async findOne(@Param('id') id: string) {
     return this.getUserById.execute(id);
+  }
+
+  @Roles('ADMIN')
+  @Put(':id/permissions')
+  @ApiOperation({ summary: 'Ajustar los permisos de un vendedor (anular ventas, precios, crédito, costos y traslados)' })
+  async permissions(@Param('id') id: string, @Body() dto: SetUserPermissionsDto) {
+    return this.setUserPermissions.execute(id, dto);
   }
 
   @Roles('ADMIN')
