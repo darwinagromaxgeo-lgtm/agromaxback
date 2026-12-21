@@ -70,12 +70,14 @@ export class CreateSaleUseCase {
     }
 
     let clientName: string | undefined;
+    let creditLimit = 0;
     if (dto.clientId) {
       const client = await this.clientRepository.findById(dto.clientId);
       if (!client || client.branchId !== branchId || !client.isActive) {
         throw new BadRequestException('El cliente no pertenece a la sucursal activa');
       }
       clientName = client.name;
+      creditLimit = client.creditLimit || 0;
     }
 
     if (dto.creditAccountId) {
@@ -190,6 +192,18 @@ export class CreateSaleUseCase {
           paymentMethodName: method.name,
           amount: payment.amount,
         });
+      }
+    }
+
+    // Checked before the sale is stored: a refused credit must not leave a sale behind.
+    if (isCredit && creditLimit > 0) {
+      const owed = (await this.creditRepository.findOpenByClientId(dto.clientId!))
+        .reduce((sum, credit) => sum + Math.round((credit.pendingAmount || 0) * 100), 0);
+      const newDebt = Math.round(roundedTotal * 100) - paymentsData.reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0);
+      const limit = Math.round(creditLimit * 100);
+      if (owed + newDebt > limit) {
+        const soles = (cents: number) => `S/ ${(cents / 100).toFixed(2)}`;
+        throw new BadRequestException(`Supera el límite de crédito de ${clientName}. Límite ${soles(limit)}, deuda actual ${soles(owed)}, disponible ${soles(Math.max(0, limit - owed))}; esta venta deja ${soles(newDebt)} a crédito.`);
       }
     }
 

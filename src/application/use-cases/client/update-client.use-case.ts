@@ -1,4 +1,4 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { UpdateClientDto } from '../../dtos/client/update-client.dto';
 import {
   CLIENT_REPOSITORY,
@@ -14,12 +14,16 @@ export class UpdateClientUseCase {
     private readonly removal: ClientRemovalUseCase,
   ) {}
 
-  async execute(id: string, dto: UpdateClientDto) {
+  async execute(id: string, dto: UpdateClientDto, role?: string) {
     const client = await this.clientRepository.findById(id);
     if (!client) {
       throw new NotFoundException('Cliente no encontrado en la sucursal activa');
     }
 
+    // The form sends every field: only a real change of the limit needs an admin.
+    if (dto.creditLimit !== undefined && (dto.creditLimit || 0) !== (client.creditLimit || 0) && role !== 'ADMIN') {
+      throw new ForbiddenException('Solo un administrador puede cambiar el límite de crédito');
+    }
     if (dto.isActive === false && client.isActive !== false) await this.removal.assertCanDeactivate(client);
 
     const documentNumber = dto.documentNumber?.trim() || undefined;

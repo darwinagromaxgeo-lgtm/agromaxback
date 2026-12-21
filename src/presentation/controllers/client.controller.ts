@@ -12,6 +12,7 @@ import { UpdateClientDto } from '../../application/dtos/client/update-client.dto
 import { ListClientsDto } from '../../application/dtos/client/list-clients.dto';
 import { BranchScoped } from '../../common/decorators/branch-scoped.decorator';
 import { CurrentBranch } from '../../common/decorators/current-branch.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
 @ApiTags('Clients')
 @ApiBearerAuth('JWT')
@@ -32,8 +33,9 @@ export class ClientController {
   async create(
     @Body() dto: CreateClientDto,
     @CurrentBranch('id') branchId: string,
+    @CurrentUser('role') role: string,
   ) {
-    return this.createClient.execute(dto, branchId);
+    return this.createClient.execute(dto, branchId, role);
   }
 
   @Get()
@@ -53,8 +55,8 @@ export class ClientController {
   @Put(':id')
   @ApiOperation({ summary: 'Actualizar cliente', description: 'Modifica los datos de un cliente existente' })
   @ApiParam({ name: 'id', description: 'ID del cliente' })
-  async update(@Param('id') id: string, @Body() dto: UpdateClientDto) {
-    return this.updateClient.execute(id, dto);
+  async update(@Param('id') id: string, @Body() dto: UpdateClientDto, @CurrentUser('role') role: string) {
+    return this.updateClient.execute(id, dto, role);
   }
 
   @Delete(':id')

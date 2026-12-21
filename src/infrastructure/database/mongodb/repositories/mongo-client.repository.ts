@@ -25,6 +25,9 @@ export class MongoClientRepository implements IClientRepository {
       phone: client.phone,
       email: client.email,
       address: client.address,
+      ubigeo: client.ubigeo || undefined,
+      hamlet: client.hamlet?.trim() || undefined,
+      creditLimit: client.creditLimit || undefined,
       isActive: client.isActive,
     });
     return this.toEntity(created.toObject());
@@ -68,6 +71,17 @@ export class MongoClientRepository implements IClientRepository {
       }
     }
     if (typeof update.name === 'string') update.name = update.name.trim();
+    // Empty location fields and a 0 limit are stored as "not set".
+    for (const key of ['ubigeo', 'hamlet'] as const) {
+      if (Object.prototype.hasOwnProperty.call(update, key)) {
+        update[key] = typeof update[key] === 'string' ? update[key].trim() : update[key];
+        if (!update[key]) { delete update[key]; unset[key] = 1; }
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(update, 'creditLimit') && !update.creditLimit) {
+      delete update.creditLimit;
+      unset.creditLimit = 1;
+    }
 
     const doc = await this.clientModel
       .findByIdAndUpdate(
@@ -127,6 +141,7 @@ export class MongoClientRepository implements IClientRepository {
       branchId: doc.branch?._id?.toString() || doc.branch?.toString(),
       name: doc.name, documentNumber: doc.documentNumber,
       phone: doc.phone, email: doc.email, address: doc.address,
+      ubigeo: doc.ubigeo, hamlet: doc.hamlet, creditLimit: doc.creditLimit,
       isActive: doc.isActive, createdAt: doc.createdAt, updatedAt: doc.updatedAt,
     };
   }

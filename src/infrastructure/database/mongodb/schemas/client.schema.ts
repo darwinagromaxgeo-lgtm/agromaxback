@@ -22,6 +22,18 @@ export class ClientDocument {
   @Prop()
   address: string;
 
+  /** Código de ubigeo del distrito (6 dígitos). */
+  @Prop()
+  ubigeo?: string;
+
+  /** Caserío o centro poblado. */
+  @Prop({ trim: true })
+  hamlet?: string;
+
+  /** Deuda máxima en soles; ausente = sin límite. */
+  @Prop({ min: 0 })
+  creditLimit?: number;
+
   @Prop({ default: true })
   isActive: boolean;
 }

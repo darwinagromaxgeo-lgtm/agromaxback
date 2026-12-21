@@ -19,7 +19,7 @@ async function freePort() {
   return port;
 }
 
-test('clients with debt cannot be deleted or deactivated; clients with history can only be deactivated', { timeout: 90000 }, async () => {
+test('clients: removal respects debt and history; location and credit limit are stored and enforced', { timeout: 90000 }, async () => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'agromax-client-removal-'));
   fs.mkdirSync(path.join(temporary, 'db'));
   const processes = [], descriptors = [];
@@ -105,6 +105,34 @@ test('clients with debt cannot be deleted or deactivated; clients with history c
     assert.equal((await request('PUT', `/clients/${debtor.id}`, { isActive: true })).isActive, true);
     authorization = admin;
     assert.ok(await db.collection('clients').findOne({ _id: new mongoose.Types.ObjectId(debtor.id) }));
+
+    // Location and credit limit. Only an admin sets the limit; sellers can still edit the rest.
+    authorization = sellerAuth;
+    await request('POST', '/clients', { name: 'LIMITE VENDEDOR', creditLimit: 50 }, 403);
+    const sellerClient = await request('POST', '/clients', { name: 'CLIENTE DEL VENDEDOR', ubigeo: '130201', hamlet: 'Caserío El Milagro' });
+    assert.deepEqual([sellerClient.ubigeo, sellerClient.hamlet, sellerClient.creditLimit], ['130201', 'Caserío El Milagro', undefined]);
+    assert.equal((await request('PUT', `/clients/${sellerClient.id}`, { phone: '911222333', creditLimit: 0 })).phone, '911222333');
+    await request('PUT', `/clients/${sellerClient.id}`, { creditLimit: 50 }, 403);
+    authorization = admin;
+    await request('POST', '/clients', { name: 'UBIGEO MALO', ubigeo: '12' }, 400);
+    await request('POST', '/clients', { name: 'LIMITE MALO', creditLimit: -1 }, 400);
+    const limited = await request('POST', '/clients', { name: 'CLIENTE CON LIMITE', documentNumber: '55556666', ubigeo: '130202', hamlet: 'Centro poblado Chiquitoy', creditLimit: 200 });
+    assert.deepEqual([limited.ubigeo, limited.hamlet, limited.creditLimit], ['130202', 'Centro poblado Chiquitoy', 200]);
+    const creditSale = (unitPrice, deposit) => ({ clientId: limited.id, voucherType: 'NONE', isCredit: true, creditName: 'Campaña límite', items: [{ productId: id(8010), companyId: id(8001), quantity: 1, priceTier: id(8005), unitPrice }], payments: deposit ? [{ paymentMethodId: id(8006), amount: deposit }] : [] });
+    await request('POST', '/sales', creditSale(118, 18)); // owes 100
+    const salesBefore = await db.collection('sales').countDocuments({ client: new mongoose.Types.ObjectId(limited.id) });
+    const over = await fetch(`http://127.0.0.1:${appPort}/api/sales`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-branch-id': id(8002), Authorization: admin }, body: JSON.stringify(creditSale(118)) });
+    assert.equal(over.status, 400);
+    assert.match([].concat((await over.json()).message).join(' '), /Supera el límite de crédito de CLIENTE CON LIMITE\. Límite S\/ 200\.00, deuda actual S\/ 100\.00, disponible S\/ 100\.00; esta venta deja S\/ 118\.00/);
+    assert.equal(await db.collection('sales').countDocuments({ client: new mongoose.Types.ObjectId(limited.id) }), salesBefore, 'a refused credit must not leave a sale behind');
+    await request('POST', '/sales', creditSale(118, 18)); // exactly reaches the 200 limit
+    await request('POST', '/sales', creditSale(30), 400);
+    // Cash sales are never limited.
+    await request('POST', '/sales', { clientId: limited.id, voucherType: 'NONE', items: [{ productId: id(8010), companyId: id(8001), quantity: 1, priceTier: id(8005), unitPrice: 118 }], payments: [{ paymentMethodId: id(8006), amount: 118 }] });
+    // Clearing: empty location and a 0 limit remove the fields (no limit any more).
+    const cleared = await request('PUT', `/clients/${limited.id}`, { ubigeo: '', hamlet: '', creditLimit: 0 });
+    assert.deepEqual([cleared.ubigeo, cleared.hamlet, cleared.creditLimit], [undefined, undefined, undefined]);
+    await request('POST', '/sales', creditSale(30));
   } finally {
     for (const child of processes.reverse()) {
       if (child.exitCode !== null) continue;
