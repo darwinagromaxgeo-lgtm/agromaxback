@@ -1,14 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { IClientRepository } from '../../../../domain/repositories/client.repository';
+import { ClientUsage, IClientRepository } from '../../../../domain/repositories/client.repository';
 import { ClientEntity } from '../../../../domain/entities/client.entity';
 import { ClientDocument, ClientDoc } from '../schemas/client.schema';
+import { SaleDocument } from '../schemas/sale.schema';
+import { QuoteDocument } from '../schemas/quote.schema';
+import { CreditAccountDocument } from '../schemas/credit-account.schema';
 
 @Injectable()
 export class MongoClientRepository implements IClientRepository {
   constructor(
     @InjectModel(ClientDocument.name) private readonly clientModel: Model<ClientDoc>,
+    @InjectModel(SaleDocument.name) private readonly saleModel: Model<SaleDocument>,
+    @InjectModel(QuoteDocument.name) private readonly quoteModel: Model<QuoteDocument>,
+    @InjectModel(CreditAccountDocument.name) private readonly creditModel: Model<CreditAccountDocument>,
   ) {}
 
   async create(client: ClientEntity): Promise<ClientEntity> {
@@ -80,6 +86,39 @@ export class MongoClientRepository implements IClientRepository {
   async findByDocumentNumber(documentNumber: string): Promise<ClientEntity | null> {
     const doc = await this.clientModel.findOne({ documentNumber }).lean().exec();
     return doc ? this.toEntity(doc) : null;
+  }
+
+  async usage(id: string): Promise<ClientUsage> {
+    const client = new Types.ObjectId(id);
+    const [credits, sales, quotes] = await Promise.all([
+      this.creditModel.aggregate<{ credits: number; openCredits: number; pendingDebt: number }>([
+        { $match: { client } },
+        {
+          $group: {
+            _id: null,
+            credits: { $sum: 1 },
+            openCredits: { $sum: { $cond: [{ $and: [{ $in: ['$status', ['PENDING', 'PARTIAL']] }, { $gt: ['$pendingAmount', 0.004] }] }, 1, 0] } },
+            pendingDebt: { $sum: { $cond: [{ $in: ['$status', ['PENDING', 'PARTIAL']] }, { $max: ['$pendingAmount', 0] }, 0] } },
+          },
+        },
+      ]).exec(),
+      this.saleModel.countDocuments({ client }).exec(),
+      this.quoteModel.countDocuments({ client }).exec(),
+    ]);
+    const summary = credits[0];
+    return {
+      pendingDebt: Math.round((summary?.pendingDebt ?? 0) * 100) / 100,
+      openCredits: summary?.openCredits ?? 0,
+      credits: summary?.credits ?? 0,
+      sales,
+      quotes,
+    };
+  }
+
+  async delete(id: string): Promise<boolean> {
+    // findOneAndDelete goes through the branch scope (a plain deleteOne would not).
+    const doc = await this.clientModel.findOneAndDelete({ _id: id }).lean().exec();
+    return !!doc;
   }
 
   private toEntity(doc: any): ClientEntity {

@@ -25,6 +25,7 @@
     "test:warehouse": "npm run build && node --test tests/warehouse-access.test.cjs",
     "test:commercial-documents": "npm run build && node --test tests/commercial-documents.test.cjs tests/credit-checkout.test.cjs",
     "test:product-billing": "npm run build && node --test tests/product-billing.test.cjs tests/billing-regression.test.cjs",
+    "test:clients": "npm run build && node --test tests/client-removal.test.cjs",
     "test:permissions": "npm run build && node --test tests/user-permissions.test.cjs tests/seller-prices.test.cjs tests/seller-views.test.cjs"
   },
   "dependencies": {

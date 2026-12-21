@@ -4,12 +4,14 @@ import {
   CLIENT_REPOSITORY,
   IClientRepository,
 } from '../../../domain/repositories/client.repository';
+import { ClientRemovalUseCase } from './client-removal.use-case';
 
 @Injectable()
 export class UpdateClientUseCase {
   constructor(
     @Inject(CLIENT_REPOSITORY)
     private readonly clientRepository: IClientRepository,
+    private readonly removal: ClientRemovalUseCase,
   ) {}
 
   async execute(id: string, dto: UpdateClientDto) {
@@ -17,6 +19,8 @@ export class UpdateClientUseCase {
     if (!client) {
       throw new NotFoundException('Cliente no encontrado en la sucursal activa');
     }
+
+    if (dto.isActive === false && client.isActive !== false) await this.removal.assertCanDeactivate(client);
 
     const documentNumber = dto.documentNumber?.trim() || undefined;
     if (documentNumber && documentNumber !== client.documentNumber) {
