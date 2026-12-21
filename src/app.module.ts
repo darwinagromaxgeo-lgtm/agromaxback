@@ -37,6 +37,7 @@ import { WarehouseAccessGuard } from './presentation/guards/warehouse-access.gua
 import { BranchModule } from './modules/branch.module';
 import { BillingModule } from './modules/billing.module';
 import { DespatchGuideModule } from './modules/despatch-guide.module';
+import { AppSettingsModule } from './modules/app-settings.module';
 import { HttpExceptionFilter } from './presentation/filters/http-exception.filter';
 import { ResponseTransformInterceptor } from './presentation/interceptors/response-transform.interceptor';
 import { BranchContextInterceptor } from './presentation/interceptors/branch-context.interceptor';
@@ -51,7 +52,7 @@ import { BranchContextInterceptor } from './presentation/interceptors/branch-con
     }),
     AuthModule, UserModule, BranchModule, CompanyModule, CategoryModule, UnitModule, PriceTierModule, ProductModule, StockModule, PurchaseModule, SaleModule, ClientModule,
     StockAdjustmentModule, CashRegisterModule, CreditAccountModule, DashboardModule, UserModule, StockMovementModule, LoanModule, PaymentMethodModule, AccountPayableModule,
-    LookupModule, SupplierModule, ProductLotModule, QuoteModule, PaymentAgreementsModule, BillingModule, DespatchGuideModule,
+    LookupModule, SupplierModule, ProductLotModule, QuoteModule, PaymentAgreementsModule, BillingModule, DespatchGuideModule, AppSettingsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
