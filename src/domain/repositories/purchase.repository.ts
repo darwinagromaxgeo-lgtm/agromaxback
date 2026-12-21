@@ -11,6 +11,8 @@ export interface IPurchaseRepository {
   addItem(id: string, item: PurchaseItemEntity, branchId?: string): Promise<PurchaseEntity | null>;
   addBonificationItem(id: string, item: PurchaseItemEntity, branchId?: string): Promise<PurchaseEntity | null>;
   delete(id: string, branchId?: string): Promise<void>;
+  /** After deleting a purchase that came from an order: the order goes back to APPROVED so it can be converted again. */
+  reopenPurchaseOrder(purchaseOrderId: string, purchaseId: string): Promise<boolean>;
 }
 
 export const PURCHASE_REPOSITORY = 'PURCHASE_REPOSITORY';

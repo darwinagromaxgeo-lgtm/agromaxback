@@ -68,6 +68,8 @@ export interface PurchaseEntity {
   issueDate?: Date;
   remisionGuia?: { serie: string; correlativo: string; fecha: Date };
   isHistorical?: boolean;
+  purchaseOrderId?: string;
+  purchaseOrderNumber?: string;
   createdBy?: string;
   createdAt?: Date;
 }

@@ -1,3 +1,4 @@
+import { PurchaseOrderDoc, PurchaseOrderDocument } from '../schemas/purchase-order.schema';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -9,6 +10,7 @@ import { PurchaseDocument, PurchaseDoc } from '../schemas/purchase.schema';
 export class MongoPurchaseRepository implements IPurchaseRepository {
   constructor(
     @InjectModel(PurchaseDocument.name) private readonly purchaseModel: Model<PurchaseDoc>,
+    @InjectModel(PurchaseOrderDocument.name) private readonly purchaseOrderModel: Model<PurchaseOrderDoc>,
   ) {}
 
   async create(purchase: PurchaseEntity): Promise<PurchaseEntity> {
@@ -53,6 +55,10 @@ export class MongoPurchaseRepository implements IPurchaseRepository {
     if (purchase.documentNumber) doc.documentNumber = purchase.documentNumber;
     if (purchase.issueDate) doc.issueDate = purchase.issueDate;
     if (purchase.isHistorical) doc.isHistorical = true;
+    if (purchase.purchaseOrderId) {
+      doc.purchaseOrder = new Types.ObjectId(purchase.purchaseOrderId);
+      doc.purchaseOrderNumber = purchase.purchaseOrderNumber;
+    }
     if (purchase.remisionGuia) doc.remisionGuia = purchase.remisionGuia;
     if (purchase.bonificationItems?.length) {
       doc.bonificationItems = purchase.bonificationItems.map((i) => ({
@@ -278,6 +284,14 @@ export class MongoPurchaseRepository implements IPurchaseRepository {
     return updated ? this.toEntity(updated) : null;
   }
 
+  async reopenPurchaseOrder(purchaseOrderId: string, purchaseId: string): Promise<boolean> {
+    const result = await this.purchaseOrderModel.updateOne(
+      { _id: purchaseOrderId, status: 'CONVERTED', convertedPurchaseId: new Types.ObjectId(purchaseId) },
+      { $set: { status: 'APPROVED' }, $unset: { convertedPurchaseId: 1, convertedAt: 1 } },
+    ).exec();
+    return result.modifiedCount > 0;
+  }
+
   private toEntity(doc: any): PurchaseEntity {
     return {
       id: doc._id.toString(),
@@ -315,6 +329,8 @@ export class MongoPurchaseRepository implements IPurchaseRepository {
         taxType: i.taxType,
       })),
       totalCost: doc.totalCost,
+      purchaseOrderId: doc.purchaseOrder?._id?.toString() || doc.purchaseOrder?.toString() || undefined,
+      purchaseOrderNumber: doc.purchaseOrderNumber,
       receptionStatus: doc.receptionStatus || 'RECEIVED',
       receptions: (doc.receptions || []).map((r: any) => ({
         id: r._id?.toString(),

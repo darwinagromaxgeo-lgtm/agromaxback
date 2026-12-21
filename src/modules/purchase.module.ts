@@ -1,3 +1,4 @@
+import { PurchaseOrderDocument, PurchaseOrderSchema } from '../infrastructure/database/mongodb/schemas/purchase-order.schema';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { PurchaseDocument, PurchaseSchema } from '../infrastructure/database/mongodb/schemas/purchase.schema';
@@ -20,9 +21,9 @@ import { ProductLotModule } from './product-lot.module';
 import { PriceTierModule } from './price-tier.module';
 
 @Module({
-  imports: [MongooseModule.forFeature([{ name: PurchaseDocument.name, schema: PurchaseSchema }]), StockModule, ProductModule, StockMovementModule, AccountPayableModule, ProductLotModule, PriceTierModule, CategoryModule],
+  imports: [MongooseModule.forFeature([{ name: PurchaseDocument.name, schema: PurchaseSchema }, { name: PurchaseOrderDocument.name, schema: PurchaseOrderSchema }]), StockModule, ProductModule, StockMovementModule, AccountPayableModule, ProductLotModule, PriceTierModule, CategoryModule],
   controllers: [PurchaseController],
   providers: [{ provide: PURCHASE_REPOSITORY, useClass: MongoPurchaseRepository }, RegisterPurchaseUseCase, GetPurchasesUseCase, ReceivePurchaseUseCase, UpdateRemisionGuiaUseCase, UpdatePurchaseUseCase, EditPurchaseItemsUseCase, DeletePurchaseUseCase],
-  exports: [PURCHASE_REPOSITORY],
+  exports: [PURCHASE_REPOSITORY, RegisterPurchaseUseCase],
 })
 export class PurchaseModule {}

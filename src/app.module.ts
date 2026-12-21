@@ -10,6 +10,7 @@ import { CompanyModule } from './modules/company.module';
 import { PriceTierModule } from './modules/price-tier.module';
 import { StockModule } from './modules/stock.module';
 import { PurchaseModule } from './modules/purchase.module';
+import { PurchaseOrderModule } from './modules/purchase-order.module';
 import { SaleModule } from './modules/sale.module';
 import { ClientModule } from './modules/client.module';
 import { StockAdjustmentModule } from './modules/stock-adjustment.module';
@@ -51,7 +52,7 @@ import { BranchContextInterceptor } from './presentation/interceptors/branch-con
       useFactory: (configService: ConfigService) => ({ uri: configService.get<string>('database.uri') }),
       inject: [ConfigService],
     }),
-    AuthModule, UserModule, BranchModule, CompanyModule, CategoryModule, UnitModule, PriceTierModule, ProductModule, StockModule, PurchaseModule, SaleModule, ClientModule,
+    AuthModule, UserModule, BranchModule, CompanyModule, CategoryModule, UnitModule, PriceTierModule, ProductModule, StockModule, PurchaseModule, PurchaseOrderModule, SaleModule, ClientModule,
     StockAdjustmentModule, CashRegisterModule, CreditAccountModule, DashboardModule, UserModule, StockMovementModule, LoanModule, PaymentMethodModule, AccountPayableModule,
     LookupModule, SupplierModule, ProductLotModule, QuoteModule, PaymentAgreementsModule, BillingModule, DespatchGuideModule, AppSettingsModule,
   ],

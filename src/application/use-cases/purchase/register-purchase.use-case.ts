@@ -56,7 +56,7 @@ export class RegisterPurchaseUseCase {
     if (globalProductCatalogStatus(merged, category) === 'READY') updates.catalogStatus = 'READY';
   }
 
-  async execute(dto: CreatePurchaseDto, userId?: string, branchId?: string) {
+  async execute(dto: CreatePurchaseDto, userId?: string, branchId?: string, origin?: { purchaseOrderId: string; purchaseOrderNumber: string }) {
     const isUsdPurchase = dto.totalCostUsd != null && (dto.exchangeRate != null || dto.totalCostUsd === 0);
     let roundedTotal: number;
     let items = dto.items || [];
@@ -133,6 +133,8 @@ export class RegisterPurchaseUseCase {
       documentNumber: dto.documentNumber,
       issueDate: dto.issueDate ? new Date(dto.issueDate) : undefined,
       isHistorical: dto.isHistorical,
+      purchaseOrderId: origin?.purchaseOrderId,
+      purchaseOrderNumber: origin?.purchaseOrderNumber,
       receptionStatus: dto.isHistorical ? 'RECEIVED' : undefined,
       remisionGuia: dto.remisionGuia
         ? { serie: dto.remisionGuia.serie, correlativo: dto.remisionGuia.correlativo, fecha: new Date(dto.remisionGuia.fecha) }

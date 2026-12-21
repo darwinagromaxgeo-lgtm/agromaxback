@@ -163,6 +163,13 @@ export class PurchaseDocument {
   @Prop({ default: false })
   isHistorical: boolean;
 
+  /** The purchase order this purchase came from, if any. */
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'PurchaseOrderDocument' })
+  purchaseOrder?: Types.ObjectId;
+
+  @Prop()
+  purchaseOrderNumber?: string;
+
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'UserDocument' })
   createdBy: Types.ObjectId;
 }

@@ -98,9 +98,15 @@ export class DeletePurchaseUseCase {
 
     if (accountPayable?.id) await this.apRepository.delete(accountPayable.id);
     await this.purchaseRepository.delete(purchaseId);
+    const purchaseOrderReopened = purchase.purchaseOrderId
+      ? await this.purchaseRepository.reopenPurchaseOrder(purchase.purchaseOrderId, purchaseId)
+      : false;
 
     return {
-      message: 'Compra eliminada correctamente',
+      message: purchaseOrderReopened
+        ? `Compra eliminada. La orden ${purchase.purchaseOrderNumber} volvió a quedar aprobada`
+        : 'Compra eliminada correctamente',
+      purchaseOrderReopened,
       stockProductsAffected: quantitiesByProduct.size,
       accountPayableDeleted: !!accountPayable,
     };
