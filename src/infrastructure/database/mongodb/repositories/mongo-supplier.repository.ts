@@ -21,10 +21,12 @@ export class MongoSupplierRepository implements ISupplierRepository {
     page = 1, limit = 20,
   ): Promise<{ data: SupplierEntity[]; total: number }> {
     const query: any = {};
-    if (filter?.search) {
+    const search = filter?.search?.trim();
+    if (search) {
+      const pattern = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       query.$or = [
-        { businessName: { $regex: filter.search, $options: 'i' } },
-        { ruc: { $regex: filter.search, $options: 'i' } },
+        { businessName: pattern },
+        { ruc: pattern },
       ];
     }
     if (filter?.isActive !== undefined) query.isActive = filter.isActive;
