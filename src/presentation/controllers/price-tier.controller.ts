@@ -1,6 +1,7 @@
 import { AccountingRead } from '../../common/decorators/accounting-access.decorator';
 import { SellerAccess } from '../../common/decorators/seller-access.decorator';
-import { Controller, Get, Post, Put, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, HttpCode } from '@nestjs/common';
+import { IsMongoId } from 'class-validator';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { CreatePriceTierUseCase } from '../../application/use-cases/price-tier/create-price-tier.use-case';
 import { GetPriceTiersUseCase } from '../../application/use-cases/price-tier/get-price-tiers.use-case';
@@ -8,6 +9,10 @@ import { UpdatePriceTierUseCase } from '../../application/use-cases/price-tier/u
 import { CreatePriceTierDto } from '../../application/dtos/price-tier/create-price-tier.dto';
 import { UpdatePriceTierDto } from '../../application/dtos/price-tier/update-price-tier.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
+
+class PriceTierParams {
+  @IsMongoId() id: string;
+}
 
 @ApiTags('Price Tiers')
 @ApiBearerAuth('JWT')
@@ -35,5 +40,10 @@ export class PriceTierController {
   @Roles('ADMIN')
   @ApiOperation({ summary: 'Actualizar rango de precio', description: 'Modifica un rango de precio existente' })
   @ApiParam({ name: 'id', description: 'ID del rango de precio' })
-  async update(@Param('id') id: string, @Body() dto: UpdatePriceTierDto) { return this.updatePriceTier.execute(id, dto); }
+  async update(@Param() { id }: PriceTierParams, @Body() dto: UpdatePriceTierDto) { return this.updatePriceTier.execute(id, dto); }
+
+  @Delete(':id')
+  @HttpCode(204)
+  @Roles('ADMIN')
+  async delete(@Param() { id }: PriceTierParams) { await this.updatePriceTier.delete(id); }
 }

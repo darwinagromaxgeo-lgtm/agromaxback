@@ -2,12 +2,13 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 require('reflect-metadata');
 const { RegisterPurchaseUseCase } = require('../dist/application/use-cases/purchase/register-purchase.use-case');
+const { EditPurchaseItemsUseCase } = require('../dist/application/use-cases/purchase/edit-purchase-items.use-case');
 const { GetPurchasesUseCase } = require('../dist/application/use-cases/purchase/get-purchases.use-case');
 
-function registerUseCase() {
+function registerUseCase(tiers = []) {
   const calls = { created: [], payables: [] };
   const purchaseRepository = { create: async data => { calls.created.push(data); return { id: 'p1', ...data }; } };
-  const priceTierRepository = { findAll: async () => [] };
+  const priceTierRepository = { findAll: async () => tiers };
   const productRepository = { findById: async () => null, update: async () => null };
   const createAccountPayable = { execute: async data => { calls.payables.push(data); return data; } };
   const noop = { execute: async () => undefined };
@@ -49,6 +50,39 @@ test('single-date credit and cash purchases are not affected by the installment 
   await useCase.execute({ ...base, paymentScheduleType: 'SINGLE_DATE', dueDate: '2027-01-01' });
   await useCase.execute({ ...base, paymentType: 'CONTADO', paymentScheduleType: undefined });
   assert.equal(calls.created.length, 2);
+});
+
+test('a changed price tier order cannot save a purchase with prices assigned to the wrong tier', async () => {
+  const { useCase, calls } = registerUseCase([{ id: 'retail', priority: 1 }, { id: 'wholesale', priority: 2 }]);
+  const input = { ...base, paymentType: 'CONTADO', paymentScheduleType: undefined };
+  await assert.rejects(useCase.execute({ ...input, priceTierIds: ['wholesale', 'retail'] }), /rangos de precio cambiaron/);
+  assert.equal(calls.created.length, 0);
+  await useCase.execute({ ...input, priceTierIds: ['retail', 'wholesale'] });
+  assert.equal(calls.created.length, 1);
+});
+
+test('editing a purchase after deactivating a tier only updates explicitly changed catalog prices', async () => {
+  const purchase = {
+    companyId: 'c1', receptionStatus: 'PENDING',
+    items: [{ productId: 'prod1', quantity: 1, unitCost: 10, precioVenta: 15, precioMinorista: 13 }],
+  };
+  const product = {
+    id: 'prod1',
+    prices: [
+      { priceTierId: 'retail', companyId: 'c1', price: 15 },
+      { priceTierId: 'wholesale', companyId: 'c1', price: 13 },
+    ],
+  };
+  const changes = [];
+  const useCase = new EditPurchaseItemsUseCase(
+    { findById: async () => purchase, updateItem: async () => undefined }, {},
+    { findById: async () => product, update: async (_id, data) => changes.push(data) },
+    {}, { findAll: async () => [{ id: 'wholesale', priority: 2 }] }, {}, {}, {},
+  );
+  await useCase.execute('p1', { priceTierIds: ['wholesale'], edits: [{ productId: 'prod1', quantity: 2 }] });
+  assert.equal(changes.length, 0);
+  await useCase.execute('p1', { priceTierIds: ['wholesale'], edits: [{ productId: 'prod1', precioVenta: 14 }] });
+  assert.deepEqual(changes[0].prices, [product.prices[0], { ...product.prices[1], price: 14 }]);
 });
 
 test('purchase list date filter compares date-only issue dates by calendar day', async () => {

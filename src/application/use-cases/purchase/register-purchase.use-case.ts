@@ -1,5 +1,6 @@
 import { CATEGORY_REPOSITORY, ICategoryRepository } from '../../../domain/repositories/category.repository';
 import { globalProductCatalogStatus } from '../../services/product-catalog-readiness';
+import { checkPurchasePriceTiers } from '../../services/purchase-price-tiers';
 import { BadRequestException, Injectable, Inject } from '@nestjs/common';
 import { IPurchaseRepository, PURCHASE_REPOSITORY } from '../../../domain/repositories/purchase.repository';
 import { IStockRepository, STOCK_REPOSITORY } from '../../../domain/repositories/stock.repository';
@@ -94,6 +95,11 @@ export class RegisterPurchaseUseCase {
         );
       }
     }
+    const submittedTiers = dto.priceTierIds && items.length
+      ? await this.priceTierRepository.findAll({ isActive: true })
+      : undefined;
+    if (submittedTiers) checkPurchasePriceTiers(submittedTiers, dto.priceTierIds);
+
     const normalizedItems = items.map((i: any) => ({
       ...i,
       markupPercent: i.markupPercent ?? 20,
@@ -166,9 +172,9 @@ export class RegisterPurchaseUseCase {
     try {
       const itemsWithProduct = (dto.items || []).filter((i) => i.productId);
       if (itemsWithProduct.length > 0) {
-        const allTiers = dto.companyId
+        const allTiers = submittedTiers ?? (dto.companyId
           ? await this.priceTierRepository.findAll({ isActive: true })
-          : [];
+          : []);
         const sortedTiers = [...allTiers].sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
         const mayoristaTier = sortedTiers[0]; // tier de mayor prioridad → precioVenta
         const minoristaTier = sortedTiers[1]; // tier de segunda prioridad → precioMinorista

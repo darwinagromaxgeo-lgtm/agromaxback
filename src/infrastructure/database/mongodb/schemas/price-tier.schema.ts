@@ -14,6 +14,12 @@ export class PriceTierDocument {
 
   @Prop({ default: true })
   isActive: boolean;
+
+  @Prop({ min: 0 })
+  purchaseMarkupPercent?: number;
+
+  @Prop()
+  deletedAt?: Date;
 }
 
 export type PriceTierDoc = PriceTierDocument & Document;

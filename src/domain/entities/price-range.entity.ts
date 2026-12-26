@@ -4,5 +4,6 @@ export interface PriceTierEntity {
   description?: string;
   priority: number;
   isActive: boolean;
+  purchaseMarkupPercent?: number;
   createdAt?: Date;
 }

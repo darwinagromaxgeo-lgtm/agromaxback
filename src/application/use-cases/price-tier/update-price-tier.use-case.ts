@@ -11,4 +11,8 @@ export class UpdatePriceTierUseCase {
     if (!tier) throw new NotFoundException('Lista de precios no encontrada');
     return tier;
   }
+
+  async delete(id: string) {
+    await this.priceTierRepository.delete(id);
+  }
 }

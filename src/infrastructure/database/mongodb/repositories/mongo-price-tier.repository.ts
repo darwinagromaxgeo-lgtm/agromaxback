@@ -17,9 +17,9 @@ export class MongoPriceTierRepository implements IPriceTierRepository {
   }
 
   async findAll(filter?: { isActive?: boolean }): Promise<PriceTierEntity[]> {
-    const query: any = {};
+    const query: { deletedAt: null; isActive?: boolean } = { deletedAt: null };
     if (filter?.isActive !== undefined) query.isActive = filter.isActive;
-    const docs = await this.priceTierModel.find(query).sort({ priority: 1 }).lean().exec();
+    const docs = await this.priceTierModel.find(query).sort({ priority: 1, _id: 1 }).lean().exec();
     return docs.map((d) => this.toEntity(d));
   }
 
@@ -29,8 +29,14 @@ export class MongoPriceTierRepository implements IPriceTierRepository {
   }
 
   async update(id: string, tier: Partial<PriceTierEntity>): Promise<PriceTierEntity | null> {
-    const doc = await this.priceTierModel.findByIdAndUpdate(id, tier, { new: true }).lean().exec();
+    const doc = await this.priceTierModel.findOneAndUpdate({ _id: id, deletedAt: null }, tier, { new: true }).lean().exec();
     return doc ? this.toEntity(doc) : null;
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.priceTierModel.updateOne({ _id: id, deletedAt: null }, {
+      $set: { isActive: false, deletedAt: new Date() },
+    }).exec();
   }
 
   async findByName(name: string): Promise<PriceTierEntity | null> {
@@ -42,6 +48,7 @@ export class MongoPriceTierRepository implements IPriceTierRepository {
     return {
       id: doc._id.toString(), name: doc.name, description: doc.description,
       priority: doc.priority, isActive: doc.isActive, createdAt: doc.createdAt,
+      purchaseMarkupPercent: doc.purchaseMarkupPercent,
     };
   }
 }

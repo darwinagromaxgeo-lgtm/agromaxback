@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsNumber, IsArray, ValidateNested } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsArray, ValidateNested, IsMongoId, ArrayMaxSize } from 'class-validator';
 import { Type } from 'class-transformer';
 
 class EditItemDto {
@@ -102,6 +102,8 @@ class AddItemDto {
 }
 
 export class EditPurchaseItemsDto {
+  @IsOptional() @IsArray() @ArrayMaxSize(3) @IsMongoId({ each: true })
+  priceTierIds?: string[];
   @IsString()
   companyId: string;
 

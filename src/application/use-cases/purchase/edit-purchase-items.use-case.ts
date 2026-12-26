@@ -1,5 +1,6 @@
 import { CATEGORY_REPOSITORY, ICategoryRepository } from '../../../domain/repositories/category.repository';
 import { globalProductCatalogStatus } from '../../services/product-catalog-readiness';
+import { checkPurchasePriceTiers } from '../../services/purchase-price-tiers';
 import { Injectable, Inject, NotFoundException, BadRequestException } from '@nestjs/common';
 import { IPurchaseRepository, PURCHASE_REPOSITORY } from '../../../domain/repositories/purchase.repository';
 import { IStockRepository, STOCK_REPOSITORY } from '../../../domain/repositories/stock.repository';
@@ -47,6 +48,7 @@ export class EditPurchaseItemsUseCase {
     const isHistorical = (purchase as any).isHistorical === true;
     const priceTiers = (await this.priceTierRepository.findAll({ isActive: true }))
       .sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
+    checkPurchasePriceTiers(priceTiers, dto.priceTierIds);
 
     // ── Edits to existing items ──────────────────────────────────────────────
     for (const edit of dto.edits ?? []) {
@@ -152,7 +154,20 @@ export class EditPurchaseItemsUseCase {
       }
 
       await this.purchaseRepository.updateItem(purchaseId, edit.productId, patch);
-      if (product) await this.syncProductPricing(product, companyId, pricing, priceTiers, branchId);
+      if (product) {
+        if (dto.priceTierIds === undefined) {
+          await this.syncProductPricing(product, companyId, pricing, priceTiers, branchId);
+        } else if (edit.precioVenta !== undefined || edit.precioMinorista !== undefined
+          || edit.precioEspecial !== undefined || edit.unitCost !== undefined
+          || pricing.minMarginPercent !== (existingItem.minMarginPercent ?? 5)) {
+          await this.syncProductPricing(product, companyId, {
+            ...pricing,
+            precioVenta: edit.precioVenta,
+            precioMinorista: edit.precioMinorista,
+            precioEspecial: edit.precioEspecial,
+          }, priceTiers, branchId);
+        }
+      }
     }
 
     // ── Additions of new items ───────────────────────────────────────────────

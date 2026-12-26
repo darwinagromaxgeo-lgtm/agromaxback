@@ -1,4 +1,4 @@
-import { IsString, IsArray, ValidateNested, IsNumber, IsDateString, IsOptional, IsEnum, Min, IsBoolean } from 'class-validator';
+import { IsString, IsArray, ValidateNested, IsNumber, IsDateString, IsOptional, IsEnum, Min, IsBoolean, IsMongoId, ArrayMaxSize } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class PurchaseRemisionGuiaDto {
@@ -33,6 +33,7 @@ export class InstallmentDto {
 }
 
 export class CreatePurchaseDto {
+  @IsOptional() @IsArray() @ArrayMaxSize(3) @IsMongoId({ each: true }) priceTierIds?: string[];
   @IsString() companyId: string;
   @IsString() supplier: string;
   @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => PurchaseItemDto) items?: PurchaseItemDto[];
