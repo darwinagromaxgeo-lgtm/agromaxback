@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { IStockRepository } from '../../../../domain/repositories/stock.repository';
 import { StockEntity } from '../../../../domain/entities/stock.entity';
+import { StockValuationRow } from '../../../../domain/entities/stock-valuation.entity';
 import { StockDocument, StockDoc } from '../schemas/stock.schema';
 
 @Injectable()
@@ -120,6 +121,49 @@ export class MongoStockRepository implements IStockRepository {
     if (branchId) query.branch = new Types.ObjectId(branchId);
     const docs = await this.stockModel.find(query).lean().exec();
     return docs.map((d) => this.toEntity(d));
+  }
+
+  async findValuation(companyId: string, branchId: string): Promise<StockValuationRow[]> {
+    const scope = { company: new Types.ObjectId(companyId), branch: new Types.ObjectId(branchId) };
+    return this.stockModel.aggregate<StockValuationRow>([
+      { $match: { ...scope, quantity: { $gt: 0 } } },
+      { $project: { product: 1, stockQty: '$quantity', lotQty: { $literal: 0 } } },
+      { $unionWith: { coll: 'product_lots', pipeline: [
+        { $match: { ...scope, isActive: true, currentQuantity: { $gt: 0 } } },
+        { $project: { product: 1, stockQty: { $literal: 0 }, lotQty: '$currentQuantity' } },
+      ] } },
+      { $group: { _id: '$product', stockQty: { $sum: '$stockQty' }, lotQty: { $sum: '$lotQty' } } },
+      { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'product' } },
+      { $unwind: { path: '$product', preserveNullAndEmptyArrays: true } },
+      { $set: { quantity: { $cond: [{ $eq: ['$product.tracksLot', true] }, '$lotQty', '$stockQty'] } } },
+      { $match: { quantity: { $gt: 0 } } },
+      { $lookup: {
+        from: 'purchases', localField: '_id', foreignField: 'items.product', as: 'costReferences',
+        let: { productId: '$_id' },
+        pipeline: [
+          { $match: { ...scope, isHistorical: { $ne: true }, documentType: { $ne: 'NOTA_CREDITO' } } },
+          { $unwind: '$items' },
+          { $match: {
+            'items.receivedQty': { $gt: 0 }, 'items.unitCost': { $gt: 0 },
+            $expr: { $eq: ['$items.product', '$$productId'] },
+          } },
+          { $set: { costDate: { $ifNull: ['$issueDate', '$date'] } } },
+          { $sort: { costDate: -1, _id: -1 } },
+          { $limit: 1 },
+          { $project: {
+            _id: 0, id: { $toString: '$_id' }, unitCost: '$items.unitCost', date: '$costDate',
+            documentType: 1, documentSeries: 1, documentNumber: 1,
+          } },
+        ],
+      } },
+      { $project: {
+        _id: 0, productId: { $toString: '$_id' }, quantity: 1,
+        name: { $ifNull: ['$product.name', 'Producto sin ficha'] },
+        categoryId: { $toString: '$product.category' }, unit: '$product.unit', isActive: '$product.isActive',
+        purchase: { $arrayElemAt: ['$costReferences', 0] },
+      } },
+      { $sort: { name: 1, productId: 1 } },
+    ]).exec();
   }
 
   async getLowStock(companyId: string, threshold: number, branchId?: string): Promise<StockEntity[]> {

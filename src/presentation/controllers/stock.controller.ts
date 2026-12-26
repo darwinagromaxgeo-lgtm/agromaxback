@@ -4,6 +4,7 @@ import { Controller, Get, Post, Body, Param, Query } from '@nestjs/common';
 import { BranchScoped } from '../../common/decorators/branch-scoped.decorator';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { GetStockByCompanyUseCase } from '../../application/use-cases/stock/get-stock-by-company.use-case';
+import { GetStockValuationUseCase } from '../../application/use-cases/stock/get-stock-valuation.use-case';
 import { TransferStockUseCase } from '../../application/use-cases/stock/transfer-stock.use-case';
 import { GetLowStockAlertsUseCase } from '../../application/use-cases/stock/get-low-stock-alerts.use-case';
 import { GetStockAvailabilityUseCase } from '../../application/use-cases/stock/get-stock-availability.use-case';
@@ -11,6 +12,8 @@ import { TransferStockDto } from '../../application/dtos/stock/transfer-stock.dt
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PaginationDto } from '../../application/dtos/common/pagination.dto';
 import { CurrentBranch } from '../../common/decorators/current-branch.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { BranchEntity } from '../../domain/entities/branch.entity';
 import {
   GetStockAvailabilityParamsDto,
   GetStockAvailabilityQueryDto,
@@ -24,6 +27,7 @@ import {
 export class StockController {
   constructor(
     private readonly getStockByCompany: GetStockByCompanyUseCase,
+    private readonly getStockValuation: GetStockValuationUseCase,
     private readonly transferStock: TransferStockUseCase,
     private readonly getLowStockAlerts: GetLowStockAlertsUseCase,
     private readonly getStockAvailability: GetStockAvailabilityUseCase,
@@ -34,6 +38,13 @@ export class StockController {
   @ApiParam({ name: 'companyId', description: 'ID de la empresa' })
   @SellerAccess()
   async findByCompany(@Param('companyId') companyId: string, @Query() pagination: PaginationDto) { return this.getStockByCompany.execute(companyId, pagination.page, pagination.limit); }
+
+  @Get('valuation')
+  @Roles('ADMIN', 'CONTABILIDAD')
+  @ApiOperation({ summary: 'Valorización estimada del inventario al último costo recibido' })
+  async valuation(@Query() query: GetStockAvailabilityQueryDto, @CurrentBranch() branch: BranchEntity) {
+    return this.getStockValuation.execute(query.companyId, branch);
+  }
 
   @Get('branches')
   @ApiOperation({ summary: 'Listar sucursales para consultar disponibilidad por empresa' })

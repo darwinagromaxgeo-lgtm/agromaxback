@@ -140,6 +140,34 @@ test('purchase orders: numbering, IGV, approval, conversion into a purchase and 
     assert.equal((await request('GET', `/purchase-orders/${first.id}`)).convertedPurchaseId, again.id);
     // A new order keeps counting.
     assert.equal((await request('POST', '/purchase-orders', { ...base, items: [{ productId: id(8010), quantity: 1, unitPrice: 5 }] })).orderNumber, 'OC-000003');
+
+    const valuationUrl = `/stock/valuation?companyId=${id(8001)}`;
+    assert.equal((await raw('GET', valuationUrl, undefined, sellerAuth)).status, 403);
+    assert.equal((await raw('GET', `/stock/valuation?companyId=${id(8999)}`)).status, 403);
+    const pendingValuation = await request('GET', valuationUrl);
+    assert.equal(pendingValuation.find(row => row.productId === id(8010)).purchase, undefined);
+
+    await request('POST', `/purchases/${again.id}/receive`, { items: [{ productId: id(8010), quantity: 2 }] });
+    const objectId = number => new mongoose.Types.ObjectId(id(number));
+    await db.collection('products').updateOne({ _id: objectId(8011) }, { $set: { tracksLot: true, isActive: false } });
+    await db.collection('product_lots').insertMany([
+      { product: objectId(8011), company: objectId(8001), branch: objectId(8002), lotNumber: 'L1', currentQuantity: 7, isActive: true },
+      { product: objectId(8011), company: objectId(8001), branch: objectId(8002), lotNumber: 'L2', currentQuantity: 5, isActive: false },
+    ]);
+    await db.collection('purchases').insertOne({
+      branch: objectId(8998), company: objectId(8001), date: new Date('2026-12-31'),
+      items: [{ product: objectId(8010), receivedQty: 7, unitCost: 999 }],
+    });
+    const accounting = await request('POST', '/users', {
+      username: 'valuation-accounting', password: 'synthetic-accounting-password', fullName: 'Contabilidad',
+      role: 'CONTABILIDAD', branchAssignments: [{ branchId: id(8002), role: 'CONTABILIDAD' }],
+    });
+    authorization = `Bearer ${new JwtService({ secret: jwtSecret }).sign({ sub: accounting.id, username: accounting.username, role: 'CONTABILIDAD' })}`;
+    const valuation = await request('GET', valuationUrl);
+    const withCost = valuation.find(row => row.productId === id(8010));
+    assert.deepEqual([withCost.quantity, withCost.purchase.unitCost, withCost.purchase.documentNumber], [stockBefore + 2, 118, '902']);
+    const tracked = valuation.find(row => row.productId === id(8011));
+    assert.deepEqual([tracked.quantity, tracked.isActive, tracked.purchase], [7, false, undefined]);
   } finally {
     for (const child of processes.reverse()) {
       if (child.exitCode !== null) continue;

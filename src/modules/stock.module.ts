@@ -13,6 +13,7 @@ import { STOCK_TRANSFER_REPOSITORY } from '../domain/repositories/stock-transfer
 import { PRODUCT_REPOSITORY } from '../domain/repositories/product.repository';
 import { STOCK_REQUEST_REPOSITORY } from '../domain/repositories/stock-request.repository';
 import { GetStockByCompanyUseCase } from '../application/use-cases/stock/get-stock-by-company.use-case';
+import { GetStockValuationUseCase } from '../application/use-cases/stock/get-stock-valuation.use-case';
 import { TransferStockUseCase } from '../application/use-cases/stock/transfer-stock.use-case';
 import { GetLowStockAlertsUseCase } from '../application/use-cases/stock/get-low-stock-alerts.use-case';
 import { GetStockAvailabilityUseCase } from '../application/use-cases/stock/get-stock-availability.use-case';
@@ -50,6 +51,7 @@ import { BranchTransferController } from '../presentation/controllers/branch-tra
     { provide: BRANCH_TRANSFER_REPOSITORY, useClass: MongoBranchTransferRepository },
     DirectBranchTransferUseCase,
     GetStockByCompanyUseCase,
+    GetStockValuationUseCase,
     TransferStockUseCase,
     GetLowStockAlertsUseCase,
     GetStockAvailabilityUseCase,
